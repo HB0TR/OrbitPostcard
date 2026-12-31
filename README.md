@@ -4,13 +4,15 @@
 
 **Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. New in the beta: a module for aircraft (ADS-B).
 
-![Main window](docs/window-en.png)
+![Main window with mountains on the sky map](docs/window-en.png)
+
+*Example location Innsbruck, with test picture.*
 
 **Video: how it works (1:34, in German)**
 
 [![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-> **Status:** 0.17.1, test version. The last beta is 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
+> **Status:** 0.17.2, test version. The last beta is 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
 
 ## Modules
 
@@ -35,7 +37,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - minimum pass elevation, adjustable per location
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - continues an enabled automatic recording after a restart
-- can record the pass as a video
+- can film the program window during the pass (screen video without sound, the sound is saved as a separate WAV file)
 - user interface in English and German, switchable at the top right
 
 ## Requirements
@@ -51,7 +53,7 @@ Choose the module at the top of the window. It remembers your last settings.
 
 1. Click **Code**, then **Download ZIP**, and unpack it.
 2. Double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
-3. Under **Settings**, click your home location on the map or enter your grid locator, for example `JO62QM`. To see the mountains on the sky map, click “Calculate terrain profile” once.
+3. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
 4. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Pick a pass and click **Enable automatic recording**.
 

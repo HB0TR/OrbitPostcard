@@ -8,9 +8,11 @@
 
 [![Erklärfilm auf YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-![Hauptfenster](docs/fenster.png)
+![Hauptfenster mit Bergen in der Himmelskarte](docs/fenster.png)
 
-> **Stand:** 0.17.1, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
+*Beispielstandort Innsbruck, mit Testbild.*
+
+> **Stand:** 0.17.2, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
 
 ## Module
 
@@ -35,7 +37,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - Mindesthöhe der Überflüge je Standort einstellen
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
-- den Überflug als Bildschirmvideo mitfilmen
+- das Programmfenster während des Überflugs mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)
 - Oberfläche auf Deutsch und Englisch, oben rechts umschaltbar
 
 ## Was du brauchst
@@ -51,7 +53,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 
 1. Ordner herunterladen: oben auf **Code**, dann **Download ZIP**, und entpacken.
 2. `OrbitPostcard.pyw` doppelklicken. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
-3. Unter **Einstellungen** deinen Home-Standort auf der Karte anklicken oder den Locator eingeben, zum Beispiel `JO62QM`. Für die Berge in der Himmelskarte einmal «Bergprofil berechnen».
+3. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
 4. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Überflug auswählen und **Automatische Aufnahme einschalten**.
 

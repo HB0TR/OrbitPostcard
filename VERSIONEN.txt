@@ -3,6 +3,9 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.17.2   31.12.2026   (Testversion)
+  - Anleitung ergaenzt: Home-Standort, Bergprofil, Mindesthoehe und Bildschirmvideo
+
 0.17.1   31.12.2026   (Testversion)
   - Nach dem Uebernehmen des Standorts fragt das Programm, ob es das Bergprofil berechnen soll. Danach zeigt es
     das Ergebnis
