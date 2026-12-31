@@ -3,6 +3,15 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.17.0   31.12.2026   (Testversion)
+  - Home-Standort auf der Karte anklicken. Alle Berechnungen gehen von diesem Punkt aus, der Locator wird
+    mit 10 Stellen angezeigt und laesst sich weiter eintippen. Der genaue Punkt liegt nur im Windows-Profil
+    (AppData\Local\OrbitPostcard), in Aufnahmen und bei ARISS steht nur das 6-stellige Feld
+  - Bergprofil rund um den Standort aus Gelaendedaten (Copernicus, 30 m), einmal laden, danach offline.
+    Die Himmelskarte zeigt die Berge, die Liste zeigt, wie lange die ISS wirklich frei steht
+  - ADS-B zeigt, wie weit ein Flugzeug auf 10 000 m je Richtung hoechstens zu hoeren ist
+  - Mindesthoehe der Ueberfluege einstellbar, je Standort gemerkt, Vorgabe 20 Grad
+
 0.16.2   31.12.2026   (Beta)
   - Kein Umschalter mehr in der Karte: SSTV zeigt den Himmel, APRS die Stationen, ADS-B die Flugzeuge.
     Beim Ueberflug der ISS erscheint immer der Himmel, auch mit APRS

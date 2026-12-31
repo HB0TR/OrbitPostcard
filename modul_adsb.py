@@ -66,7 +66,7 @@ class AdsbFaden:
         kern.AUFNAHMEN.mkdir(exist_ok=True)
         self.offen = []                         # noch nicht in der Tabelle, zum Beispiel weil Excel sie sperrt
         self.zeigen, self.stuecke, self.wartend, self.aus = zeigen, deque(), 0, False
-        self.himmel = adsb_dekoder.Himmel(kern.locator_zu_grad(kern.LOCATOR))
+        self.himmel = adsb_dekoder.Himmel(kern.PUNKT)
         self.dekoder, self.rate, self.verworfen, self.werte = None, 0, 0, 0
         self.pro_s, self.zeiten = 0, deque()
         self.impulse = deque()                  # (Zeit, Anzahl) der letzten 5 s

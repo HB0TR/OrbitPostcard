@@ -10,7 +10,7 @@
 
 [![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-> **Status:** beta 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
+> **Status:** 0.17.0, test version. The last beta is 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
 
 ## Modules
 
@@ -31,6 +31,8 @@ Choose the module at the top of the window. It remembers your last settings.
 - live Robot 36 SSTV decoding, followed by a thorough second pass over two independent signal paths
 - APRS decoding (1200 baud) with map, text and CSV export
 - switches to the ISS APRS frequency by itself outside SSTV events
+- calculates the mountains around your location from terrain data and shows how long the ISS is really in clear view
+- minimum pass elevation, adjustable per location
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - continues an enabled automatic recording after a restart
 - can record the pass as a video
@@ -49,7 +51,7 @@ Choose the module at the top of the window. It remembers your last settings.
 
 1. Click **Code**, then **Download ZIP**, and unpack it.
 2. Double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
-3. Enter your grid locator under **Settings**, for example `JO62QM`.
+3. Under **Settings**, click your home location on the map or enter your grid locator, for example `JO62QM`. To see the mountains on the sky map, click “Calculate terrain profile” once.
 4. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Pick a pass and click **Enable automatic recording**.
 
@@ -68,7 +70,8 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 
 - The program is **receive only** and never transmits.
 - The window is a page on your own computer (`127.0.0.1`) and cannot be reached from outside.
-- Internet is used for orbital data (CelesTrak), map tiles (OpenStreetMap), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- Internet is used for orbital data (CelesTrak), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- Your exact home location is stored only in your Windows profile (`AppData\Local\OrbitPostcard`), not in the program folder. Recordings and ARISS details contain only the 6-character locator. Terrain data is downloaded as whole 1° tiles, so the server never sees the exact point.
 - ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - Raw IQ takes about 1 MB per second, roughly 700 MB per pass.
 
@@ -85,6 +88,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `adsb_dekoder.py` | ADS-B decoder (Mode S, 1090 MHz) |
 | `adsblol.py` | sends aircraft messages to adsb.lol, if enabled |
 | `flugdaten.py` | aircraft details from the internet |
+| `gelaende.py` | terrain profile from the Copernicus elevation model |
 | `film_index.py` | makes videos seekable |
 | `fenster.html` | user interface |
 | `sprache.js` | English texts, template for further languages |
@@ -95,4 +99,4 @@ File names, folder names (`Aufnahmen` = recordings, `Bilder` = images, `Filme` =
 
 [MIT](LICENSE) © 2026 Stefan (HB0TR). Built with the help of Claude (Anthropic).
 
-This is a private project, not affiliated with ARISS, NASA or SDRplay. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Aircraft details © [adsb.lol](https://www.adsb.lol) contributors, ODbL 1.0.
+This is a private project, not affiliated with ARISS, NASA or SDRplay. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Aircraft details © [adsb.lol](https://www.adsb.lol) contributors, ODbL 1.0. Terrain profile: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.

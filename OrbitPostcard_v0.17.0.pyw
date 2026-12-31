@@ -30,6 +30,7 @@ if sys.stdout is None or "--protokoll" in sys.argv:
 
 import aprs_dekoder
 import film_index
+import gelaende
 import iss_kern as kern
 import adsblol
 import flugdaten
@@ -39,7 +40,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "0.16.2"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "0.17.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -61,10 +62,11 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
+sichten = {}                 # Aufgang in ms -> (Sekunden frei über den Bergen, von, bis)
 live_png, live_nr = b"", 0
 letzter_abruf = time.time()
 leitungen = 0                # offene Fenster, jedes hält eine Verbindung
@@ -152,17 +154,19 @@ def ms(t):
 
 # ------------------------------------------------------------------ Überflüge
 def fluege_rechnen():
-    global fluege, fluege_zeit
+    global fluege, fluege_zeit, sichten
+    frei = {}
     try:
         sat = kern.satellit()
         neu = kern.ueberfluege(sat, 72)
+        frei = {ms(f[0]): kern.sicht(sat, f[0], f[2]) for f in neu}
         tage = abs(kern.TS.now() - sat.epoch)
         setze(bahndaten=f"{tage:.1f} Tage alt".replace(".", ",") + (" – bitte neu laden!" if tage > 3 else ""))
     except Exception as e:
         neu = []
         setze(bahndaten=f"fehlen ({e})")
     with sperre:
-        fluege, fluege_zeit = neu, time.time()
+        fluege, fluege_zeit, sichten = neu, time.time(), frei
 
 
 def flug_finden(auf_ms):
@@ -180,7 +184,8 @@ def bahnpunkte(flug):
         el, az, _ = kern.position(sat, t)
         punkte.append([ms(t), round(float(az), 2), round(float(el), 2)])
         t += dt.timedelta(seconds=2)
-    return {"locator": kern.LOCATOR, "max": round(float(hoch[1])), "tmax": ms(hoch[0]), "bahn": punkte}
+    s = kern.sicht(sat, auf, ab)
+    return {"sicht": s and [s[0], s[1] and ms(s[1]), s[2] and ms(s[2])], "locator": kern.LOCATOR, "max": round(float(hoch[1])), "tmax": ms(hoch[0]), "bahn": punkte}
 
 
 # ------------------------------------------------------------------ SDRconnect
@@ -568,7 +573,7 @@ class AprsFaden:
 
 def entfernung(b, l):
     """Entfernung (km) und Richtung (Grad) vom eigenen Standort."""
-    b0, l0 = (math.radians(x) for x in kern.locator_zu_grad(kern.LOCATOR))
+    b0, l0 = (math.radians(x) for x in kern.PUNKT)
     b1, l1 = math.radians(b), math.radians(l)
     d = math.acos(max(-1, min(1, math.sin(b0) * math.sin(b1) + math.cos(b0) * math.cos(b1) * math.cos(l1 - l0))))
     az = math.atan2(math.sin(l1 - l0) * math.cos(b1),
@@ -671,7 +676,7 @@ def aufnahme_faden(art, flug):
             setze(status=f"Überflug vorbei, {live.nr} APRS-Pakete empfangen")
             return
         if erg and (erg["ton"] or erg["iq"]):
-            info = {"art": name, "beginn_utc_ms": erg["beginn"], "locator": kern.LOCATOR,
+            info = {"art": name, "beginn_utc_ms": erg["beginn"], "locator": kern.feld(),
                     "signal_max": max((s for _, s, _ in verlauf if s is not None), default=None)}
             if flug:
                 info |= {"aufgang": ms(flug[0]), "untergang": ms(flug[2]), "max_hoehe": round(float(flug[1][1]))}
@@ -801,6 +806,28 @@ def empfang_faden(mhz):
         setze(frequenz=kern.FREQUENZ_HZ / 1e6)
         kern.wach_halten(False)
         setze(phase="bereit")
+
+
+def bergprofil():
+    """Lädt fehlende Geländedaten und rechnet das Bergprofil. Eine Aufnahme hat Vorrang und bricht das Laden ab."""
+    punkt = kern.PUNKT
+
+    def fortschritt(p):
+        if Z["phase"] in ("aufnahme", "test", "dekodieren"):
+            raise kern.Abbruch("Abgebrochen, weil eine Aufnahme läuft. Bitte danach nochmals starten.")
+        setze(gelaende={"laeuft": True, "prozent": round(p), "fehler": None})
+    try:
+        gelaende.laden(kern.GELAENDE, *punkt, fortschritt)
+        boden, grad = gelaende.profil(kern.GELAENDE, *punkt)
+        kern.horizont_setzen(boden, grad)
+        kern.standort_sichern()
+        fluege_rechnen()
+        setze(gelaende=None)
+    except Exception as e:
+        print("Bergprofil:", repr(e))
+        text = str(e) if isinstance(e, (kern.Abbruch, gelaende.Fehler)) else \
+            "Die Geländedaten konnten nicht geladen werden. Ist Internet da? Schon Geladenes bleibt erhalten."
+        setze(gelaende={"laeuft": False, "prozent": 0, "fehler": text})
 
 
 zuletzt = {}
@@ -963,8 +990,11 @@ def stand():
     with sperre:
         z = dict(Z)
         z["verlauf"] = list(verlauf)[-360:]
-        z["fluege"] = [{"auf": ms(a), "hoch": ms(h[0]), "max": round(float(h[1])), "ab": ms(b), "modus": modus(ms(h[0]))} for a, h, b in fluege]
+        z["fluege"] = [{"auf": ms(a), "hoch": ms(h[0]), "max": round(float(h[1])), "ab": ms(b), "modus": modus(ms(h[0])),
+                        "frei": (sichten.get(ms(a)) or [None])[0]} for a, h, b in fluege]
     z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
+    z["home"], z["genau"], z["mindest"] = kern.PUNKT, kern.GENAU, kern.mindesthoehe()
+    z["boden"] = kern.HORIZONT and round(kern.HORIZONT["boden"])
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
     z["adsb_auto"] = modul_adsb.auto
@@ -1089,7 +1119,7 @@ def befehl(name, d):
         stamm = f"Live_{dt.datetime.now():%Y-%m-%d_%H%M%S}"
         (BILDER / f"{stamm}.png").write_bytes(live_png)
         (BILDER / f"{stamm}.json").write_text(json.dumps(
-            {"zeit_ms": round(time.time() * 1000), "locator": kern.LOCATOR, "quelle": "Live-Bild"}), encoding="utf-8")
+            {"zeit_ms": round(time.time() * 1000), "locator": kern.feld(), "quelle": "Live-Bild"}), encoding="utf-8")
         setze(status=f"Live-Bild gespeichert: {stamm}.png")
     elif name == "ton":
         neu = {}
@@ -1112,10 +1142,34 @@ def befehl(name, d):
         stopp.set()
     elif name == "standort":
         if Z["phase"] != "bereit":
-            raise kern.Abbruch("Während einer Aufnahme kann der Standort nicht geändert werden.")
-        kern.standort_setzen(str(d["locator"]))
-        kern.STANDORT_DATEI.write_text(kern.LOCATOR, encoding="ascii")
+            raise kern.Abbruch("Bitte zuerst Empfang oder Aufnahme beenden, dann den Standort ändern.")
+        if Z["gelaende"] and Z["gelaende"]["laeuft"]:
+            raise kern.Abbruch("Das Bergprofil wird gerade berechnet. Bitte kurz warten.")
+        if "breite" in d:
+            kern.punkt_setzen(d["breite"], d["laenge"])
+        elif str(d["locator"]).strip().upper() != kern.LOCATOR:      # sonst ginge der genaue Punkt verloren
+            kern.standort_setzen(str(d["locator"]))
+        kern.standort_sichern()
+        setze(gelaende=None)
+        if kern.GENAU and not kern.HORIZONT and not gelaende.fehlende(kern.GELAENDE, *kern.PUNKT):
+            bergprofil()                           # alles schon da, dauert nur einen Augenblick
         fluege_rechnen()
+    elif name == "mindest":
+        if Z["phase"] not in ("bereit", "empfang"):
+            raise kern.Abbruch("Während einer Aufnahme bleibt die Mindesthöhe, wie sie ist.")
+        kern.MINDEST[kern.feld()] = max(0, min(80, int(d["grad"])))
+        kern.standort_sichern()
+        fluege_rechnen()
+    elif name == "bergprofil":
+        with sperre:
+            if Z["phase"] != "bereit":
+                raise kern.Abbruch("Bitte zuerst Empfang oder Aufnahme beenden, dann das Bergprofil berechnen.")
+            if not kern.GENAU:
+                raise kern.Abbruch("Für das Bergprofil braucht es den genauen Punkt. Bitte wähle ihn auf der Karte.")
+            if Z["gelaende"] and Z["gelaende"]["laeuft"]:
+                return
+            Z["gelaende"] = {"laeuft": True, "prozent": 0, "fehler": None}
+        threading.Thread(target=bergprofil, daemon=True).start()
     elif name == "zeitraum":
         von, bis = int(d["von"]), int(d["bis"])
         if not von < bis:
@@ -1217,6 +1271,8 @@ class Seite(BaseHTTPRequestHandler):
                 self.leitung()
             elif u.path == "/api/bahn":
                 self.antwort(bahnpunkte(flug_finden(int(parse_qs(u.query)["auf"][0]))))
+            elif u.path == "/api/horizont":
+                self.antwort(kern.HORIZONT or {"grad": None})
             elif u.path == "/api/flugzeug":
                 q = parse_qs(u.query)
                 try:
@@ -1371,7 +1427,7 @@ def main():
     setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
                       "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
     if not kern.STANDORT_DATEI.exists():
-        setze(warnung="Bitte zuerst unter «Einstellungen» deinen Standort (Locator) eingeben, sonst stimmen die Überflüge nicht.")
+        setze(warnung="Bitte zuerst unter «Einstellungen» deinen Standort wählen, sonst stimmen die Überflüge nicht.")
     BILDER.mkdir(exist_ok=True)
     kern.AUFNAHMEN.mkdir(exist_ok=True)
 

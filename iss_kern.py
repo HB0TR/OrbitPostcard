@@ -8,6 +8,7 @@ import asyncio
 import datetime as dt
 import json
 import math
+import os
 import re
 import struct
 import subprocess
@@ -21,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+import gelaende
+
 # ---------------------------------------------------------------- Einstellungen
 LOCATOR = "JO62QM"                              # Standort, solange kein anderer gespeichert ist
 HOEHE_M = 450
@@ -31,14 +34,18 @@ ABTASTRATE = 250_000                            # ca. 1 MB/s IQ
 FILTER_HZ = 16_000                              # FM-Filterbreite für SSTV
 FILTER_APRS_HZ = 9_000                          # schmaler, damit auch schwache Pakete lesbar sind
 SCHRITT_HZ = 250                                # Frequenz erst ab dieser Abweichung nachstellen
-MIN_ELEVATION = 20                              # Überflüge darunter ignorieren
+MIN_ELEVATION = 20                              # Vorgabe: Überflüge, die tiefer bleiben, nicht anbieten
 VORLAUF_S = NACHLAUF_S = 60
 ADRESSE = "ws://127.0.0.1:5454/"
 TLE_URL = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE"
 # ------------------------------------------------------------------------------
 
 ORDNER = Path(__file__).resolve().parent
-STANDORT_DATEI = ORDNER / "standort.txt"
+STANDORT_DATEI = ORDNER / "standort.txt"        # nur das 6-stellige Feld, lesbar auch für ältere Versionen
+# Der genaue Punkt und die Geländedaten liegen ausserhalb des Programmordners: Der liegt oft in OneDrive oder wird kopiert.
+DATEN = Path(os.environ.get("LOCALAPPDATA") or ORDNER / "lokal") / "OrbitPostcard"
+HOME_DATEI = DATEN / "home.json"
+GELAENDE = DATEN / "Gelaende"
 TLE_DATEI = ORDNER / "iss_bahndaten.txt"
 AUFNAHMEN = ORDNER / "Aufnahmen"
 C = 299_792.458  # km/s
@@ -62,14 +69,14 @@ TS = load.timescale(builtin=True)
 
 
 def locator_zu_grad(loc):
-    """Maidenhead-Locator (4, 6 oder 8 Stellen) -> Breite, Länge der Feldmitte."""
+    """Maidenhead-Locator (4, 6, 8 oder 10 Stellen) -> Breite, Länge der Feldmitte."""
     loc = loc.strip().upper()
-    if not re.fullmatch(r"[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2})?)?", loc):
+    if not re.fullmatch(r"[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?", loc):
         raise Abbruch(f"'{loc}' ist kein gültiger Locator (Beispiel: JO62QM).")
     lon, lat, fl, fb = -180.0, -90.0, 20.0, 10.0
     for i in range(0, len(loc), 2):
         if i:
-            teiler = 24 if i == 4 else 10
+            teiler = 24 if i in (4, 8) else 10
             fl, fb = fl / teiler, fb / teiler
         basis = "0" if loc[i].isdigit() else "A"
         lon += (ord(loc[i]) - ord(basis)) * fl
@@ -77,18 +84,98 @@ def locator_zu_grad(loc):
     return lat + fb / 2, lon + fl / 2
 
 
+def grad_zu_locator(breite, laenge, stellen=10):
+    """Breite, Länge -> Maidenhead-Locator. 10 Stellen sind bei uns ein Feld von etwa 26 x 19 m."""
+    x, y, aus = (laenge + 180) % 360, min(max(breite + 90, 0), 180 - 1e-9), ""
+    fl, fb = 20.0, 10.0
+    for i in range(0, stellen, 2):
+        if i:
+            teiler = 24 if i in (4, 8) else 10
+            fl, fb = fl / teiler, fb / teiler
+        hoechst, basis = (17, "A") if not i else (9, "0") if i in (2, 6) else (23, "A")
+        a, b = min(int(x / fl + 1e-9), hoechst), min(int(y / fb + 1e-9), hoechst)
+        x, y, aus = max(0, x - a * fl), max(0, y - b * fb), aus + chr(ord(basis) + a) + chr(ord(basis) + b)
+    return aus
+
+
+PUNKT = (0.0, 0.0)                              # Breite, Länge, davon gehen alle Berechnungen aus
+GENAU = False                                   # auf der Karte angeklickt oder mit 10 Stellen eingegeben
+MINDEST = {}                                    # Mindesthöhe in Grad je Standort (6-stelliges Feld)
+HORIZONT = None                                 # Bergprofil: {"boden": m, "grad": [720 Winkel]}
+
+
+def feld():
+    """Das 6-stellige Feld. Nur dieses kommt in Dateien und Angaben, die weitergegeben werden."""
+    return LOCATOR[:6]
+
+
+def mindesthoehe():
+    return MINDEST.get(feld(), MIN_ELEVATION)
+
+
 def standort_setzen(loc):
-    global LOCATOR, ORT
-    breite, laenge = locator_zu_grad(loc)
-    LOCATOR, ORT = loc.strip().upper(), wgs84.latlon(breite, laenge, HOEHE_M)
+    """Standort als Locator. Gerechnet wird mit der Feldmitte."""
+    loc = str(loc).strip().upper()
+    _ort_setzen(*locator_zu_grad(loc), loc, len(loc) == 10)
 
 
-standort_setzen(LOCATOR)
-try:
-    if STANDORT_DATEI.exists():
-        standort_setzen(STANDORT_DATEI.read_text(encoding="utf-8-sig"))
-except (Abbruch, OSError, UnicodeError) as e:
-    print(f"ACHTUNG: standort.txt wird ignoriert ({e}). Es gilt {LOCATOR}.")
+def punkt_setzen(breite, laenge):
+    """Standort als genauer Punkt, zum Beispiel auf der Karte angeklickt."""
+    breite, laenge = float(breite), float(laenge)
+    if not (abs(breite) <= 85 and abs(laenge) <= 180):
+        raise Abbruch("Dieser Punkt liegt ausserhalb der Karte.")
+    _ort_setzen(breite, laenge, grad_zu_locator(breite, laenge), True)
+
+
+def _ort_setzen(breite, laenge, loc, genau):
+    global LOCATOR, ORT, PUNKT, GENAU, HORIZONT
+    if (breite, laenge) != PUNKT:
+        HORIZONT = None
+    LOCATOR, PUNKT, GENAU = loc, (breite, laenge), genau
+    ORT = wgs84.latlon(breite, laenge, HORIZONT["boden"] if HORIZONT else HOEHE_M)
+
+
+def horizont_setzen(boden, grad):
+    global HORIZONT, ORT
+    HORIZONT = {"boden": boden, "grad": grad}
+    ORT = wgs84.latlon(*PUNKT, boden)
+
+
+def standort_sichern():
+    DATEN.mkdir(parents=True, exist_ok=True)
+    zwischen = HOME_DATEI.with_suffix(".tmp")
+    zwischen.write_text(json.dumps({"locator": LOCATOR, "punkt": PUNKT, "genau": GENAU, "mindest": MINDEST,
+                                    "horizont": HORIZONT}), encoding="utf-8")
+    os.replace(zwischen, HOME_DATEI)
+    STANDORT_DATEI.write_text(feld(), encoding="ascii")
+
+
+def standort_laden():
+    """standort.txt sagt, wo wir sind. home.json macht es genau, solange beide dasselbe Feld meinen."""
+    standort_setzen(LOCATOR)
+    alt = ""
+    try:
+        if STANDORT_DATEI.exists():
+            alt = STANDORT_DATEI.read_text(encoding="utf-8-sig").strip().upper()
+            standort_setzen(alt)
+    except (Abbruch, OSError, UnicodeError) as e:
+        alt = ""
+        print(f"ACHTUNG: standort.txt wird ignoriert ({e}). Es gilt {LOCATOR}.")
+    try:
+        d = json.loads(HOME_DATEI.read_text(encoding="utf-8"))
+        MINDEST.update({str(k): int(v) for k, v in d.get("mindest", {}).items()})
+        if not alt or alt[:6] == d["locator"][:6]:
+            _ort_setzen(float(d["punkt"][0]), float(d["punkt"][1]), str(d["locator"]), bool(d["genau"]))
+            h = d.get("horizont")
+            if h and len(h["grad"]) == gelaende.RICHTUNGEN:
+                horizont_setzen(float(h["boden"]), [float(x) for x in h["grad"]])
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
+        print("home.json wird ignoriert:", repr(e))
+
+
+standort_laden()
 
 
 def jetzt():
@@ -146,7 +233,21 @@ def lage(sat, t):
             float((sat - ORT).at(zeit).distance().km))
 
 
-def ueberfluege(sat, stunden=48, min_el=MIN_ELEVATION):
+def sicht(sat, auf, ab, schritt=2):
+    """Wie lange die ISS wirklich frei steht, also über den Bergen: (Sekunden, von, bis). None ohne Bergprofil."""
+    if not HORIZONT:
+        return None
+    n = int((ab - auf).total_seconds() / schritt) + 1
+    zeiten = [auf + dt.timedelta(seconds=schritt * i) for i in range(n)]
+    el, az, _ = (sat - ORT).at(TS.from_datetimes(zeiten)).altaz()
+    frei = np.flatnonzero(el.degrees > np.maximum(0, gelaende.winkel_bei(HORIZONT["grad"], az.degrees)))
+    if not len(frei):
+        return 0, None, None
+    return len(frei) * schritt, zeiten[frei[0]], zeiten[frei[-1]]
+
+
+def ueberfluege(sat, stunden=48, min_el=None):
+    min_el = mindesthoehe() if min_el is None else min_el
     start = jetzt() - dt.timedelta(minutes=12)
     zeiten, art = sat.find_events(ORT, TS.from_datetime(start),
                                   TS.from_datetime(start + dt.timedelta(hours=stunden)),

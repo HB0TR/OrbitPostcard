@@ -10,7 +10,7 @@
 
 ![Hauptfenster](docs/fenster.png)
 
-> **Stand:** Beta 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
+> **Stand:** 0.17.0, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
 
 ## Module
 
@@ -31,6 +31,8 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - SSTV im Modus Robot 36 live dekodieren, danach nochmals gründlich auf zwei unabhängigen Wegen
 - APRS (1200 Baud) dekodieren, mit Karte und Export als Text und CSV
 - ausserhalb der SSTV-Aktionen von selbst auf die APRS-Frequenz der ISS wechseln
+- Berge rund um den Standort aus Geländedaten berechnen und zeigen, wie lange die ISS wirklich frei steht
+- Mindesthöhe der Überflüge je Standort einstellen
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
 - den Überflug als Film aufnehmen
@@ -49,7 +51,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 
 1. Ordner herunterladen: oben auf **Code**, dann **Download ZIP**, und entpacken.
 2. `OrbitPostcard.pyw` doppelklicken. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
-3. Unter **Einstellungen** deinen Locator eingeben, zum Beispiel `JO62QM`.
+3. Unter **Einstellungen** deinen Home-Standort auf der Karte anklicken oder den Locator eingeben, zum Beispiel `JO62QM`. Für die Berge in der Himmelskarte einmal «Bergprofil berechnen».
 4. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Überflug auswählen und **Automatische Aufnahme einschalten**.
 
@@ -70,7 +72,8 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 
 - Das Programm **empfängt nur** und sendet nie.
 - Das Fenster ist eine Seite auf deinem eigenen Computer (`127.0.0.1`) und von aussen nicht erreichbar.
-- Internet braucht es für die Bahndaten (CelesTrak), die Kartenbilder (OpenStreetMap), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
+- Internet braucht es für die Bahndaten (CelesTrak), die Kartenbilder (OpenStreetMap), die Geländedaten (einmal, rund 100 MB, Copernicus DEM bei AWS Open Data), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
+- Dein genauer Home-Standort liegt nur in deinem Windows-Profil (`AppData\Local\OrbitPostcard`), nicht im Programmordner. Aufnahmen und die Angaben für ARISS enthalten nur den 6-stelligen Locator. Geländedaten werden als ganze Kacheln von 1° geladen, der Server sieht den genauen Punkt also nie.
 - ADS-B kann die empfangenen Meldungen an das offene Netzwerk [adsb.lol](https://www.adsb.lol) senden. Das ist aus, bis du es einschaltest. Standort, Name und Rufzeichen werden nicht gesendet, aber adsb.lol sieht deine Internetadresse, und die Flugzeuge verraten ungefähr deine Gegend. Die Daten sind dann unter CC0 frei.
 - Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 700 MB pro Überflug.
 
@@ -87,6 +90,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 | `adsb_dekoder.py` | ADS-B-Dekoder (Mode S, 1090 MHz) |
 | `adsblol.py` | sendet Flugzeugmeldungen an adsb.lol, wenn eingeschaltet |
 | `flugdaten.py` | Angaben zu Flugzeugen aus dem Internet |
+| `gelaende.py` | Bergprofil aus dem Höhenmodell Copernicus |
 | `film_index.py` | macht Filme spulbar |
 | `fenster.html` | Oberfläche |
 | `sprache.js` | englische Übersetzung, Vorlage für weitere Sprachen |
@@ -95,4 +99,4 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 
 [MIT](LICENSE) © 2026 Stefan (HB0TR). Entstanden mit Hilfe von Claude (Anthropic).
 
-Dies ist ein privates Projekt ohne Verbindung zu ARISS, NASA oder SDRplay. Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende. Angaben zu Flugzeugen © [adsb.lol](https://www.adsb.lol)-Mitwirkende, ODbL 1.0.
+Dies ist ein privates Projekt ohne Verbindung zu ARISS, NASA oder SDRplay. Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende. Angaben zu Flugzeugen © [adsb.lol](https://www.adsb.lol)-Mitwirkende, ODbL 1.0. Bergprofil: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Die für das Copernicus-Programm zuständigen Organisationen haften nicht für die Verwendung des Copernicus WorldDEM-30.
