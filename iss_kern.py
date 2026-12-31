@@ -102,7 +102,7 @@ def lokal(t):
 # ------------------------------------------------------------------- Bahndaten
 def bahndaten_laden():
     try:
-        req = urllib.request.Request(TLE_URL, headers={"User-Agent": "OrbitPostcard/0.12 (+https://github.com/HB0TR/OrbitPostcard)"})
+        req = urllib.request.Request(TLE_URL, headers={"User-Agent": "OrbitPostcard/0.13 (+https://github.com/HB0TR/OrbitPostcard)"})
         with urllib.request.urlopen(req, timeout=20) as r:
             text = r.read().decode("ascii")
         satellit(text)
@@ -326,6 +326,7 @@ async def auftraege_erledigen(sdr, melden):
         neu = True
     if neu:
         rauschsperre.gesetzt = None
+        rauschsperre.neu_messen()
         await asyncio.sleep(0.4)
         await empfaenger_melden(sdr, melden)
 
@@ -340,17 +341,44 @@ async def empfaenger_melden(sdr, melden):
 
 
 class Rauschsperre:
-    """Schaltet nur den Lautsprecher stumm, solange kein Signal da ist. Das Rohsignal bleibt unberührt."""
+    """Taste SQL: schaltet nur den Lautsprecher stumm, solange kein Signal da ist.
+
+    Das Rohsignal für Dekoder und Aufnahme bleibt unberührt. Die Schwelle stellt sich nach dem Grundrauschen ein.
+    """
 
     def __init__(self):
         self.an, self.schwelle, self.zu, self.gesetzt, self.offen_bis = False, 6.0, False, None, 0.0
+        self.neu_messen()
+
+    def neu_messen(self):
+        """Vergisst das Grundrauschen, zum Beispiel weil jetzt eine andere Frequenz läuft."""
+        self.rauschen, self.beginn, self.offen_seit, self.schwelle = deque(), None, None, 6.0
+
+    def signal_da(self, snr, t):
+        """Führt die Schwelle nach und sagt, ob der Rauschabstand (dB) deutlich über dem Üblichen liegt."""
+        self.beginn = self.beginn or t
+        offen = snr >= self.schwelle
+        self.offen_seit = (self.offen_seit or t) if offen else None
+        # Ein Signal gehört nicht zum Rauschen, ausser es dauert über 3 Minuten: Dann ist es eine Störung.
+        # Die ersten 3 Sekunden zählen immer, sonst bliebe sie bei starkem Rauschen offen.
+        if not offen or t - self.offen_seit > 180 or t - self.beginn < 3:
+            if not self.rauschen or t - self.rauschen[-1][0] >= 0.2:
+                self.rauschen.append((t, snr))
+            while t - self.rauschen[0][0] > 60:
+                self.rauschen.popleft()
+            w = sorted(x for _, x in self.rauschen)
+            if len(w) >= 5:
+                # Das leisere Drittel ist auch dann Rauschen, wenn viele kurze Pakete dazwischen liegen.
+                ruhig, tief = w[int(len(w) * 0.35)], w[int(len(w) * 0.05)]
+                self.schwelle = round(ruhig + min(max(4, 3 * (ruhig - tief)), 8), 1)
+        return offen
 
     async def schritt(self, sdr):
         if not self.an and not self.zu:
             return
         t = time.monotonic()
         try:
-            if float(sdr.werte.get("signal_snr")) >= self.schwelle:
+            if self.signal_da(float(sdr.werte.get("signal_snr")), t):
                 self.offen_bis = t + 1.5
         except (TypeError, ValueError):
             self.offen_bis = t + 1.5               # ohne Messwert lieber offen lassen

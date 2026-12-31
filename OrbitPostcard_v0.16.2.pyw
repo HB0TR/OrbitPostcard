@@ -31,14 +31,18 @@ if sys.stdout is None or "--protokoll" in sys.argv:
 import aprs_dekoder
 import film_index
 import iss_kern as kern
+import adsblol
+import flugdaten
+import modul_adsb
 import numpy as np
 import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "0.12.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "0.16.2"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
+ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
 FILM_LISTE = ORDNER / "filme_fertig.json"
 WIN = sys.platform == "win32"
 STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -57,7 +61,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
@@ -629,6 +633,7 @@ def aufnahme_faden(art, flug):
                 frequenz = kern.APRS_HZ
             sat = kern.satellit()
             setze(phase="wartet", status="Wartet auf den Überflug", ueberflug=ms(auf))
+            zuletzt_merken(aufnahme=ms(auf))
             threading.Thread(target=countdown, args=(auf,), daemon=True).start()
             beginn = auf - dt.timedelta(seconds=kern.VORLAUF_S)
             gestartet = False
@@ -686,7 +691,9 @@ def aufnahme_faden(art, flug):
         if live:
             live.aus = True
         kern.wach_halten(False)
-        setze(phase="bereit", ueberflug=None, frequenz=kern.FREQUENZ_HZ / 1e6)
+        if art == "aufnahme":
+            zuletzt_merken(aufnahme=None)
+        setze(phase="bereit", ueberflug=None, wieder=False, frequenz=kern.FREQUENZ_HZ / 1e6)
         if stopp.is_set():
             setze(status="Gestoppt")
 
@@ -739,6 +746,41 @@ def antennentest_faden():
         setze(phase="bereit")
 
 
+def wuensche_sichern():
+    try:
+        WUENSCHE.write_text(json.dumps(kern.wunsch), encoding="utf-8")
+    except OSError as e:
+        print("Einstellungen:", e)
+
+
+def adsb_faden():
+    """Modul ADS-B. Läuft wie ein Empfangstest, eine ISS-Aufnahme beendet es also von selbst."""
+    faden = None
+    kern.wach_halten(True)
+    try:
+        with sperre:
+            verlauf.clear()
+            wf_zeilen.clear()                      # der Wasserfall zeigt jetzt eine andere Frequenz
+        setze(live=None, warnung=None, aprs=None, livebild=None, frequenz=modul_adsb.FREQUENZ_HZ / 1e6)
+        setze(adsb={"pro_s": 0, "gesehen": 0, "meldungen": 0, "rate": 0, "liste": []})
+        faden = modul_adsb.AdsbFaden(lambda a: setze(adsb=a), wasserfall)
+        asyncio.run(modul_adsb.hoeren(melden, stopp, faden, wuensche_sichern))
+        setze(status="ADS-B beendet")
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"ADS-B: {e}", status="")
+    finally:
+        if faden:
+            faden.schluss()
+        with sperre:
+            wf_zeilen.clear()
+        kern.wach_halten(False)
+        for f in ("antenne", "lna"):               # wieder die Werte für die ISS anzeigen
+            frisch.pop(f, None)
+        setze(phase="bereit", adsb=None, frequenz=kern.FREQUENZ_HZ / 1e6)
+        weck.set()
+
+
 def empfang_faden(mhz):
     aprs = None
     kern.wach_halten(True)
@@ -761,6 +803,33 @@ def empfang_faden(mhz):
         setze(phase="bereit")
 
 
+zuletzt = {}
+
+
+def zuletzt_merken(**k):
+    zuletzt.update(k)
+    try:
+        ZULETZT.write_text(json.dumps(zuletzt), encoding="utf-8")
+    except OSError as e:
+        print("Zuletzt:", repr(e))
+
+
+def aufnahme_fortsetzen():
+    """War beim letzten Mal die automatische Aufnahme eingeschaltet, gilt sie wieder, solange der Überflug nicht vorbei ist."""
+    if not zuletzt.get("aufnahme"):
+        return
+    try:
+        flug = flug_finden(int(zuletzt["aufnahme"]))
+        if flug[2] > kern.jetzt():
+            starten("aufnahme", flug)
+            setze(wieder=True)
+            return
+    except Exception as e:
+        print("Aufnahme fortsetzen:", repr(e))
+    if Z["phase"] == "bereit":
+        zuletzt_merken(aufnahme=None)
+
+
 def starten(art, flug=None):
     if Z["phase"] == "empfang":                    # Empfangstest macht einer Aufnahme Platz
         stopp.set()
@@ -773,7 +842,8 @@ def starten(art, flug=None):
         Z["phase"] = "wartet" if art == "aufnahme" else art
         Z["status"] = ""
     stopp.clear()
-    ziel, args = (vorfuehrung, ()) if art == "vorfuehrung" else (empfang_faden, (flug,)) if art == "empfang" \
+    ziel, args = (vorfuehrung, ()) if art == "vorfuehrung" else (adsb_faden, ()) if flug == "adsb" \
+        else (empfang_faden, (flug,)) if art == "empfang" \
         else (antennentest_faden, ()) if art == "antennentest" else (aufnahme_faden, (art, flug))
     threading.Thread(target=ziel, args=args, daemon=True).start()
 
@@ -897,6 +967,9 @@ def stand():
     z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
+    z["adsb_auto"] = modul_adsb.auto
+    z["senden"] = adsblol.stand()
+    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
         sstv[:] = zeitraum_laden()
@@ -912,13 +985,17 @@ frisch = {}                  # eben gewählte Werte: Feld -> (Wert, gültig bis)
 direkt_sperre = threading.Lock()
 
 
+def adsb_an():
+    return Z["phase"] == "empfang" and Z["adsb"] is not None
+
+
 def wuenschen(neu):
     """Merkt sich Empfänger-Einstellungen dauerhaft und stellt sie sofort ein."""
-    kern.wunsch.update(neu)
-    try:
-        WUENSCHE.write_text(json.dumps(kern.wunsch), encoding="utf-8")
-    except OSError as e:
-        print("Einstellungen:", e)
+    if adsb_an() and not any(k.startswith("audio_") for k in neu):
+        modul_adsb.wuenschen(neu)                  # die Werte für die ISS bleiben, wie sie sind
+    else:
+        kern.wunsch.update(neu)
+        wuensche_sichern()
     # sofort anzeigen, und verspätete Antworten von SDRconnect kurz ignorieren
     anzeige = {}
     for k, v in neu.items():
@@ -928,6 +1005,8 @@ def wuenschen(neu):
     with sperre:
         frisch.update({f: (w, time.monotonic() + 3) for f, w in anzeige.items()})
         Z["empfaenger"] = {**Z["empfaenger"], **anzeige}
+    if adsb_an():
+        return                                     # modul_adsb stellt selbst ein, der Ton folgt nach ADS-B
     if Z["phase"] in ("aufnahme", "test", "empfang"):
         kern.auftraege.extend(neu.items())          # die laufende Verbindung erledigt es
     else:
@@ -984,6 +1063,22 @@ def befehl(name, d):
         if Z["phase"] == "empfang" and abs(Z["frequenz"] - mhz) < 1e-4:
             return                                 # läuft schon, nichts neu starten
         starten("empfang", mhz)
+    elif name == "senden":
+        adsblol.schalten(bool(d.get("an")), bool(d.get("ja")))
+    elif name == "zuletzt":
+        erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle")}
+        zuletzt_merken(**{k: str(v)[:12] for k, v in d.items() if v in erlaubt.get(k, ()) or k == "tf"})
+    elif name == "adsbverstaerkung":               # Schalter und Schieber beim Empfang
+        if not adsb_an():
+            raise kern.Abbruch("Bitte zuerst ADS-B einschalten.")
+        if d.get("auto"):
+            modul_adsb.automatik(True)
+        else:
+            e = Z["empfaenger"]
+            wuenschen({"lna_state": str(max(e.get("min") or 0, min(e.get("max") or 0, int(d["stufe"]))))})
+    elif name == "adsb":
+        if not adsb_an():
+            starten("empfang", "adsb")
     elif name == "antenne":
         if d["wert"] not in Z["empfaenger"].get("antennen", []):
             raise kern.Abbruch("Diesen Antenneneingang gibt es nicht.")
@@ -1007,10 +1102,7 @@ def befehl(name, d):
         r = kern.rauschsperre
         if "an" in d:
             r.an = bool(d["an"])
-        if "schwelle" in d:
-            r.schwelle = max(2.0, min(20.0, float(d["schwelle"])))
-        kern.wunsch.setdefault("audio_mute", "false")
-        SPERRE_DATEI.write_text(json.dumps({"an": r.an, "schwelle": r.schwelle}), encoding="utf-8")
+        SPERRE_DATEI.write_text(json.dumps({"an": r.an}), encoding="utf-8")
     elif name == "filmfertig":
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
     elif name == "lna":
@@ -1043,6 +1135,7 @@ def befehl(name, d):
         threading.Thread(target=sdr_neu_mit_websocket, daemon=True).start()
     elif name == "piep":
         setze(piep=bool(d["an"]))
+        zuletzt_merken(piep=Z["piep"])
         piep(900, 200, 2)
     elif name == "dekodieren":
         if Z["dekodiert"]:
@@ -1124,6 +1217,15 @@ class Seite(BaseHTTPRequestHandler):
                 self.leitung()
             elif u.path == "/api/bahn":
                 self.antwort(bahnpunkte(flug_finden(int(parse_qs(u.query)["auf"][0]))))
+            elif u.path == "/api/flugzeug":
+                q = parse_qs(u.query)
+                try:
+                    self.antwort(flugdaten.suchen(q.get("icao", [""])[0], q.get("ruf", [""])[0]))
+                except (OSError, ValueError) as e:
+                    print("Flugdaten:", repr(e))
+                    self.antwort({"fehler": "netz"})
+            elif u.path == "/api/gesendet":
+                self.antwort(adsblol.verlauf())
             elif u.path == "/api/listen":
                 self.antwort({"bilder": bilder_liste(), "aufnahmen": aufnahmen_liste(), "angaben": angaben()})
             elif u.path == "/sprache.js":
@@ -1247,7 +1349,7 @@ def main():
         pass
     try:
         r = json.loads(SPERRE_DATEI.read_text(encoding="utf-8"))
-        kern.rauschsperre.an, kern.rauschsperre.schwelle = bool(r["an"]), max(2.0, min(20.0, float(r["schwelle"])))
+        kern.rauschsperre.an = bool(r["an"])
         kern.wunsch.setdefault("audio_mute", "false")
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -1259,6 +1361,13 @@ def main():
     except ValueError:
         laut = 50
     kern.auftraege.extend((k, v) for k, v in kern.wunsch.items() if k.startswith("audio_"))
+    adsblol.laden()
+    try:
+        alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "piep", "aufnahme") if k in alt})
+        setze(piep=bool(zuletzt.get("piep", True)))
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
     setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
                       "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
     if not kern.STANDORT_DATEI.exists():
@@ -1278,6 +1387,7 @@ def main():
         except Exception as e:
             print(e)
         fluege_rechnen()
+        aufnahme_fortsetzen()
         waechter()
     threading.Thread(target=anfang, daemon=True).start()
     threading.Thread(target=schluss_waechter, daemon=True).start()

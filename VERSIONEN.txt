@@ -3,6 +3,65 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.16.2   31.12.2026   (Beta)
+  - Kein Umschalter mehr in der Karte: SSTV zeigt den Himmel, APRS die Stationen, ADS-B die Flugzeuge.
+    Beim Ueberflug der ISS erscheint immer der Himmel, auch mit APRS
+
+0.16.1   31.12.2026   (Testversion)
+  - Englisch: Himmelsrichtung unter der Karte uebersetzt
+
+0.16.0   31.12.2026   (Testversion)
+  - ADS-B kann die empfangenen Meldungen an das offene Netzwerk adsb.lol senden. Beim ersten Start aus.
+    Beim Schalter steht, was gerade gesendet wird, dazu ein Verlauf der gesendeten Flugzeuge
+  - Klick auf ein Flugzeug fragt zuerst adsb.lol, adsbdb.com ergaenzt, was fehlt
+  - Das Programm uebernimmt beim Start den letzten Stand: Modul, Kartenausschnitt, Testfrequenz, Pieptoene und
+    eine eingeschaltete automatische Aufnahme, solange ihr Ueberflug nicht vorbei ist. Lautstaerke, Stumm, SQL,
+    Antenne und Verstaerkung merkte es sich schon vorher
+  - Ausgabe fuer fr24feed wieder entfernt
+
+0.15.1   31.12.2026   (Testversion)
+  - SQL: Viele kurze Pakete heben die Schwelle nicht mehr an (gefunden auf 144,800 MHz)
+
+0.15.0   31.12.2026   (Testversion)
+  - Klick auf ein Flugzeug holt Typ, Kennzeichen, Airline und uebliche Strecke aus dem Internet (adsbdb.com)
+    und zeigt den Link zu Flightradar24. Gesendet werden nur ICAO-Nummer und Rufzeichen des Flugzeugs
+  - Einstellungen: Ausgabe der Meldungen fuer fr24feed (AVR, Port 30002), ab Werk aus, mit Anleitung zur Anmeldung
+    bei Flightradar24
+  - Taste SQL neben der Lautstaerke fuer die Rauschsperre. Die Schwelle stellt sich nach dem Rauschen von selbst ein.
+    Sie wirkt nur auf den Lautsprecher, nie auf Dekoder und Aufnahme
+
+0.14.3   31.12.2026   (Testversion)
+  - ADS-B zeigt die Position schon nach einer einzigen Positionsmeldung, wenn das Flugzeug naeher als 200 km ist
+
+0.14.2   31.12.2026   (Testversion)
+  - Verstaerkung fuer ADS-B steht jetzt rechts beim Empfang
+  - Am RSP2 gemessen: Die hoechste Verstaerkung rauscht auf 1090 MHz am wenigsten. "Auto" beginnt darum dort
+    und geht nur bei Uebersteuerung zurueck
+  - ADS-B zeigt die Impulse pro Sekunde, auch wenn noch keine Meldung lesbar ist. Hilft beim Ausrichten der Antenne
+  - Statt der Lautstaerke steht bei ADS-B, dass es keinen Ton gibt
+
+0.14.1   31.12.2026   (Testversion)
+  - ADS-B rechnet viel sparsamer: Nur Stuecke mit Signal gehen durch den Dekoder.
+    0.14.0 kam auf dem Laptop nicht nach und zeigte darum keine Flugzeuge
+
+0.14.0   31.12.2026   (Testversion)
+  - Countdown und Ueberfluege stehen nur noch im Modul SSTV und waehrend einer Aufnahme.
+    Bei APRS und ADS-B ist dafuer die Karte viel groesser, darunter stehen die Angaben zum Flugzeug oder zur Station
+  - ADS-B mit Wasserfall. Er zeigt Spitzenwerte, sonst waeren die kurzen Impulse nicht zu sehen
+  - Verstaerkung fuer ADS-B direkt auf der Karte: Auto oder Manuell mit Schieber
+
+0.13.1   31.12.2026   (Testversion)
+  - ADS-B: Der RSP2 liefert ueber SDRconnect 2 Mio. Werte pro Sekunde mit nur etwa 1,5 MHz Bandbreite.
+    Der Dekoder gleicht das jetzt aus. In der ersten echten Aufnahme fand 0.13.0 nichts, 0.13.1 vier Meldungen.
+  - Eine abgelehnte Abtastrate wird sofort erkannt, ADS-B startet dadurch schneller
+
+0.13.0   31.12.2026   (Testversion, ADS-B noch nicht am echten Empfaenger geprueft)
+  - Drei Module, ganz oben waehlbar: SSTV, APRS und neu ADS-B
+  - ADS-B: Flugzeuge auf 1090 MHz mit Karte, Liste und Tabelle (CSV) im Ordner Aufnahmen
+  - Antenneneingang und Verstaerkung fuer ADS-B werden getrennt gemerkt, die Werte fuer die ISS bleiben
+  - Eine ISS-Aufnahme hat immer Vorrang und beendet ADS-B von selbst
+  - Knopf "APRS 144.800" steht jetzt im Modul APRS
+
 0.12.0   31.12.2026
   - Neuer Name: OrbitPostcard (vorher ISS-Programm)
   - Oberflaeche Deutsch und Englisch, oben rechts umschaltbar (sprache.js)

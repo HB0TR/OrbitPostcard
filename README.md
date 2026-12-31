@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-**Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line.
+**Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. New in the beta: a module for aircraft (ADS-B).
 
 ![Main window](docs/window-en.png)
 
@@ -10,7 +10,19 @@
 
 [![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-> **Status:** test version 0.12.0. Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), and APRS with real stations on 144.800 MHz. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
+> **Status:** beta 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/releases/tag/v0.12.0). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
+
+## Modules
+
+Choose the module at the top of the window. It remembers your last settings.
+
+- **SSTV:** images from the ISS, with countdown, sky map and automatic recording
+- **APRS:** packet radio from the ISS and from ground stations, with a map
+- **ADS-B (new):** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
+
+![ADS-B module with simulated aircraft](docs/adsb-en.png)
+
+*Simulated aircraft, without the map background.*
 
 ## Features
 
@@ -19,7 +31,8 @@
 - live Robot 36 SSTV decoding, followed by a thorough second pass over two independent signal paths
 - APRS decoding (1200 baud) with map, text and CSV export
 - switches to the ISS APRS frequency by itself outside SSTV events
-- waterfall, signal meter, antenna port switching, squelch
+- waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
+- continues an enabled automatic recording after a restart
 - can record the pass as a video
 - user interface in English and German, switchable at the top right
 
@@ -30,6 +43,7 @@
 - [Python](https://www.python.org/downloads/) 3.10 or newer
 - Brave, Chrome or Edge
 - a 2 m / 70 cm antenna
+- for ADS-B an antenna for 1090 MHz, a vertical 6.9 cm wire is enough to start with
 
 ## Getting started
 
@@ -46,6 +60,7 @@
 | SSTV, Robot 36 | 437.550 MHz | ARISS Series 36, December 2026 |
 | ISS APRS | 437.825 MHz | ARISS, 22 December 2026 |
 | APRS in Europe | 144.800 MHz | |
+| ADS-B, aircraft | 1090 MHz | worldwide |
 
 ARISS sometimes changes these at short notice, see the [status page](https://www.ariss.org/current-status-of-iss-stations.html). The values are at the top of `iss_kern.py`.
 
@@ -53,7 +68,8 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 
 - The program is **receive only** and never transmits.
 - The window is a page on your own computer (`127.0.0.1`) and cannot be reached from outside.
-- Internet is used for orbital data (CelesTrak), map tiles (OpenStreetMap) and the NASA live stream (YouTube). Reception works without it.
+- Internet is used for orbital data (CelesTrak), map tiles (OpenStreetMap), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - Raw IQ takes about 1 MB per second, roughly 700 MB per pass.
 
 ## Files
@@ -65,6 +81,10 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `iss_kern.py` | orbit, Doppler, SDRconnect control, FM receiver |
 | `sstv_dekoder.py` | Robot 36 decoder |
 | `aprs_dekoder.py` | APRS decoder |
+| `modul_adsb.py` | ADS-B module: reception, gain control, aircraft list |
+| `adsb_dekoder.py` | ADS-B decoder (Mode S, 1090 MHz) |
+| `adsblol.py` | sends aircraft messages to adsb.lol, if enabled |
+| `flugdaten.py` | aircraft details from the internet |
 | `film_index.py` | makes videos seekable |
 | `fenster.html` | user interface |
 | `sprache.js` | English texts, template for further languages |
@@ -75,4 +95,4 @@ File names, folder names (`Aufnahmen` = recordings, `Bilder` = images, `Filme` =
 
 [MIT](LICENSE) © 2026 Stefan (HB0TR). Built with the help of Claude (Anthropic).
 
-This is a private project, not affiliated with ARISS, NASA or SDRplay. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+This is a private project, not affiliated with ARISS, NASA or SDRplay. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Aircraft details © [adsb.lol](https://www.adsb.lol) contributors, ODbL 1.0.

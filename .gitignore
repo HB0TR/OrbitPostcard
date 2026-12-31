@@ -14,3 +14,8 @@ Filme/
 _OLD/
 __pycache__/
 *.pyc
+adsb.json
+adsblol.json
+adsblol_verlauf.json
+zuletzt.json
+feeder.json
