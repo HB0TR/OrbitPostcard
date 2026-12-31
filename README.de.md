@@ -12,7 +12,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 0.17.2, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
+> **Stand:** 0.17.3, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
 
 ## Module
 

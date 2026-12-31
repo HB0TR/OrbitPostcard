@@ -12,7 +12,7 @@
 
 [![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-> **Status:** 0.17.2, test version. The last beta is 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
+> **Status:** 0.17.3, test version. The last beta is 0.16.2. The previous version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
 
 ## Modules
 

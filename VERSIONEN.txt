@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.17.3   31.12.2026   (Testversion)
+  - Wird das Programm geschlossen und gleich wieder gestartet, startet auch SDRconnect wieder
+  - Das vorige Protokoll bleibt als protokoll_vorher.txt erhalten
+
 0.17.2   31.12.2026   (Testversion)
   - Anleitung ergaenzt: Home-Standort, Bergprofil, Mindesthoehe und Bildschirmvideo
 

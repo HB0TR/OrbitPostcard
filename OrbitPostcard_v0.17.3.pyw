@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ORDNER = Path(__file__).resolve().parent
 if sys.stdout is None or "--protokoll" in sys.argv:
-    sys.stdout = sys.stderr = open(ORDNER / "protokoll.txt", "w", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = open(ORDNER / "protokoll.txt", "a", encoding="utf-8", buffering=1)
 
 import aprs_dekoder
 import film_index
@@ -40,7 +40,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "0.17.2"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "0.17.3"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -299,6 +299,22 @@ def sdr_starten():
     sdr_minimieren()
 
 
+def sdr_sichern(dauer=40, takt=2):
+    """Sorgt nach dem Start dafür, dass SDRconnect wirklich läuft. Schliesst sich gerade noch ein altes,
+    wird gewartet, bis es weg ist, und dann neu gestartet."""
+    gut, ende = 0, time.monotonic() + dauer
+    while time.monotonic() < ende and gut < 3:
+        if Z["phase"] not in ("bereit", "wartet") or neustart.is_set():
+            return                                 # es läuft schon etwas, nicht dreinreden
+        if port_offen():
+            gut += 1
+        else:
+            gut = 0
+            sdr_starten()                          # tut nichts, solange noch eines läuft
+        time.sleep(takt)
+    weck.set()
+
+
 def sdr_doppelte_schliessen():
     """Läuft SDRconnect mehrfach, bleibt nur das mit dem WebSocket-Anschluss. Die anderen Fenster
     werden normal geschlossen, wie mit dem X. Nie während einer Aufnahme."""
@@ -397,6 +413,9 @@ def schluss_waechter():
         if (zu or verwaist) and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
             stopp.set()
             time.sleep(1.5)
+            if leitungen:                          # inzwischen wieder geöffnet: weiterlaufen
+                stopp.clear()
+                continue
             print("Fenster geschlossen, beende SDRconnect und das Programm.")
             if WIN:
                 for p in sdr_prozesse() or []:      # normal schliessen, wie mit dem X
@@ -1181,6 +1200,9 @@ def befehl(name, d):
         fluege_rechnen()
     elif name == "sdrconnect":
         sdr_starten()
+    elif name == "geoeffnet":                      # Programm nochmals gestartet, es lief aber schon
+        if Z["phase"] in ("bereit", "wartet"):
+            threading.Thread(target=sdr_sichern, daemon=True).start()
     elif name == "websocket":
         if Z["phase"] not in ("bereit", "wartet") or neustart.is_set():
             raise kern.Abbruch("Das geht gerade nicht, es läuft noch etwas.")
@@ -1375,6 +1397,18 @@ def fenster_oeffnen():
     webbrowser.open(adresse)
 
 
+def protokoll_beginnen():
+    """Neues Protokoll erst, wenn dieses Programm wirklich läuft. Das vorige bleibt als Kopie."""
+    datei = ORDNER / "protokoll.txt"
+    if getattr(sys.stdout, "name", None) != str(datei):
+        return
+    try:
+        (ORDNER / "protokoll_vorher.txt").write_bytes(datei.read_bytes())
+        sys.stdout.truncate(0)
+    except (OSError, ValueError) as e:
+        print("Protokoll:", repr(e))
+
+
 def main():
     ThreadingHTTPServer.allow_reuse_address = not WIN
     try:
@@ -1396,7 +1430,12 @@ def main():
             print("Laufendes Programm:", e)
         if server is None:                         # gleiche Version: nur das Fenster zeigen
             fenster_oeffnen()
+            try:
+                urllib.request.urlopen(urllib.request.Request(basis + "geoeffnet", b"{}", {"X-ISS": "1"}), timeout=5)
+            except Exception as e:                 # ältere Version kennt den Befehl nicht
+                print("Laufendes Programm:", e)
             return
+    protokoll_beginnen()
     try:
         kern.wunsch.update({k: str(v) for k, v in json.loads(WUENSCHE.read_text(encoding="utf-8")).items()
                             if k in ("lna_state", "active_antenna", "audio_mute", "audio_volume_percent")})
@@ -1433,6 +1472,7 @@ def main():
     def anfang():
         try:
             sdr_starten()
+            threading.Thread(target=sdr_sichern, daemon=True).start()
         except Exception as e:
             print("SDRconnect:", e)
         try:                                       # CelesTrak sperrt, wer zu oft lädt
