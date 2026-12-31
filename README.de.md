@@ -25,7 +25,7 @@
 - einen SDRplay-Empfänger und [SDRconnect](https://www.sdrplay.com/) 1.0.12 (mit anderen Versionen nicht geprüft)
 - [Python](https://www.python.org/downloads/) 3.10 oder neuer
 - Brave, Chrome oder Edge
-- eine Antenne für beide Bänder, 70 cm und 2 m (70 cm für die ISS, 2 m für APRS auf 144,800 MHz)
+- eine Antenne für 2 m und 70 cm
 
 ## Starten
 

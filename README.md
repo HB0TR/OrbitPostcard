@@ -25,7 +25,7 @@
 - an SDRplay receiver and [SDRconnect](https://www.sdrplay.com/) 1.0.12 (other versions untested)
 - [Python](https://www.python.org/downloads/) 3.10 or newer
 - Brave, Chrome or Edge
-- an antenna for both 70 cm and 2 m (70 cm for the ISS, 2 m for APRS on 144.800 MHz)
+- a 2 m / 70 cm antenna
 
 ## Getting started
 
