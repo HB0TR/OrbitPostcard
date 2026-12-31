@@ -1,0 +1,16 @@
+# personal settings and recordings stay off GitHub
+standort.txt
+meine_angaben.json
+einstellungen.json
+rauschsperre.json
+filme_fertig.json
+sstv_zeitraum.json
+iss_bahndaten.txt
+protokoll.txt
+live.png
+Aufnahmen/
+Bilder/
+Filme/
+_OLD/
+__pycache__/
+*.pyc
