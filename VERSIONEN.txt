@@ -3,6 +3,11 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.0.0    01.01.2027
+  - Erste echte Bilder von der ISS empfangen: Ueberflug vom 1.1.2027, zwei vollstaendige Bilder
+  - Live-Bild: Der Bildanfang wird erst uebernommen, wenn die Startkennung ganz da ist. Vorher war etwa jedes
+    zwoelfte Live-Bild verschoben und falsch gefaerbt. Die gespeicherten Bilder waren immer richtig
+
 0.17.4   31.12.2026   (Testversion)
   - ADS-B: Die Liste behaelt alle Flugzeuge seit dem Einschalten und zaehlt vorwaerts. Gerade hoerbare stehen
     oben, fruehere blass darunter mit Uhrzeit

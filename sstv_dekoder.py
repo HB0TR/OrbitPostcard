@@ -225,7 +225,8 @@ class Live:
             # nur nach neuen Vorspännen suchen
             a = max(0.0, len(z) / FS - 6)
             t, v = vis_suchen(z, leistung, (a + len(z) / FS) / 2, (len(z) / FS - a) / 2)
-            if v > 0.5 and null + t > self.letztes_ende:
+            # Ist der Vorspann erst halb da, läge der Bildbeginn falsch. Dann den nächsten Schritt abwarten.
+            if v > 0.5 and null + t > self.letztes_ende and t < len(z) / FS - 0.25:
                 self.beginn, self.vis = null + t, True
             else:
                 # ohne Vorspann: regelmässige Zeilen in den letzten 6 Sekunden?
