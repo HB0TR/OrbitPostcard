@@ -50,7 +50,9 @@ STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SDRCONNECT = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "SDRplay" / "SDRconnect" / "SDRconnect.exe"]
 SDR_CONFIG = Path(os.environ.get("APPDATA") or ORDNER) / "SDRplay" / "SDRconnect" / "config.json"
 BILDER = ORDNER / "Bilder"
-ANGABEN = ORDNER / "meine_angaben.json"
+EINGEREICHT = BILDER / "eingereicht.json"    # Bilddatei: Zeitpunkt in ms, liegt bei den Bildern
+ANGABEN = kern.DATEN / "meine_angaben.json"  # im Windows-Profil, gilt für alle Versionen und liegt nicht in der Cloud
+ANGABEN_ALT = ORDNER / "meine_angaben.json"  # bis 0.17.4
 WUENSCHE = ORDNER / "einstellungen.json"
 ZEITRAUM = ORDNER / "sstv_zeitraum.json"
 BEISPIEL = ORDNER / "Beispiel_Testbild.wav"
@@ -950,22 +952,84 @@ def dekodieren(datei):
     return neu
 
 
+def eingereicht():
+    try:
+        return dict(json.loads(EINGEREICHT.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def eingereicht_setzen(datei, ja):
+    with sperre:
+        e = eingereicht()
+        e.pop(datei, None)
+        if ja:
+            e[datei] = round(time.time() * 1000)
+        EINGEREICHT.write_text(json.dumps(e), encoding="utf-8")
+
+
 def bilder_liste():
-    aus = []
+    aus, ein = [], eingereicht()
     for p in sorted(BILDER.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[:60]:
         try:
             info = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             info = {}
-        aus.append({**info, "datei": p.name, "stand": int(p.stat().st_mtime)})
+        aus.append({**info, "datei": p.name, "stand": int(p.stat().st_mtime), "eingereicht_ms": ein.get(p.name)})
     return aus
 
 
 def aufnahmen_liste():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
     d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ")]
-    return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1)}
+    return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1),
+             "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)]}
             for p in sorted(d, key=lambda p: p.stat().st_mtime, reverse=True)[:40]]
+
+
+def teile(p):
+    """Alle Tondateien derselben Aufnahme: Ton, Rohsignal und der Ton aus dem Rohsignal. Die eigene zuerst."""
+    m = re.fullmatch(r"(.+)_(Ton|IQ-Ton)", p.stem)
+    alle = [p.with_name(f"{m[1]}_{e}.wav") for e in ("Ton", "IQ", "IQ-Ton")] if m else []
+    return [p] + [t for t in alle if t != p and t.is_file()]
+
+
+def papierkorb(dateien):
+    """Legt Dateien in den Windows-Papierkorb. Ausserhalb von Windows kommen sie in den Ordner _OLD."""
+    if not WIN:
+        alt = ORDNER / "_OLD"
+        alt.mkdir(exist_ok=True)
+        for p in dateien:
+            p.replace(alt / p.name)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Auftrag(ctypes.Structure):                 # SHFILEOPSTRUCTW
+        if ctypes.sizeof(ctypes.c_void_p) == 4:
+            _pack_ = 1
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
+                    ("pTo", ctypes.c_void_p), ("fFlags", wintypes.WORD), ("abgebrochen", wintypes.BOOL),
+                    ("zuordnung", ctypes.c_void_p), ("titel", ctypes.c_void_p)]
+    namen = ctypes.create_unicode_buffer("\0".join(str(p.resolve()) for p in dateien) + "\0")
+    # 3 = löschen. 0x40 Papierkorb, 0x10 und 0x04 ohne Rückfrage und Fortschritt, 0x4000 Windows warnt,
+    # falls eine Datei nicht in den Papierkorb passt und sonst endgültig weg wäre
+    a = Auftrag(None, 3, ctypes.addressof(namen), None, 0x4054, False, None, None)
+    fehler = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(a))
+    if fehler or a.abgebrochen:
+        print("Papierkorb:", fehler, bool(a.abgebrochen))
+
+
+def aufnahmen_loeschen(namen):
+    pfade = [sicher(kern.AUFNAHMEN, str(n)) for n in namen]
+    if not pfade or any(p.suffix.lower() != ".wav" for p in pfade):
+        raise kern.Abbruch("Datei nicht gefunden.")
+    with sperre:
+        if Z["phase"] in ("aufnahme", "test", "dekodieren") or Z["dekodiert"]:
+            raise kern.Abbruch("Gerade wird aufgenommen oder dekodiert. Bitte danach löschen.")
+        papierkorb(pfade + [j for j in (p.with_suffix(".json") for p in pfade) if j.is_file()])
+    if any(p.exists() for p in pfade):
+        raise kern.Abbruch("Nicht alles konnte gelöscht werden. Ist eine Datei noch in einem anderen Programm offen?")
 
 
 def sicher(ordner, name):
@@ -978,10 +1042,12 @@ def sicher(ordner, name):
 
 
 def angaben():
-    try:
-        return json.loads(ANGABEN.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"name": "", "rufzeichen": "", "email": "", "antenne": ""}
+    for datei in (ANGABEN, ANGABEN_ALT):
+        try:
+            return dict(json.loads(datei.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass
+    return {"name": "", "rufzeichen": "", "email": "", "antenne": ""}
 
 
 def ordner_oeffnen(p):
@@ -1220,6 +1286,10 @@ def befehl(name, d):
         if Z["dekodiert"]:
             raise kern.Abbruch("Es wird schon dekodiert.")
         threading.Thread(target=dekodieren, args=(sicher(kern.AUFNAHMEN, str(d["datei"])),), daemon=True).start()
+    elif name == "loeschen":
+        aufnahmen_loeschen(d["dateien"])
+    elif name == "eingereicht":
+        eingereicht_setzen(sicher(BILDER, str(d["datei"])).name, bool(d["ja"]))
     elif name == "ordner":
         ordner_oeffnen({"bilder": BILDER, "filme": FILME}.get(d.get("was"), kern.AUFNAHMEN))
     elif name == "beenden":
@@ -1229,6 +1299,7 @@ def befehl(name, d):
     elif name == "symbol":
         desktop_symbol()
     elif name == "angaben":
+        ANGABEN.parent.mkdir(parents=True, exist_ok=True)
         ANGABEN.write_text(json.dumps({k: str(d.get(k, ""))[:200] for k in ("name", "rufzeichen", "email", "antenne", "region")}),
                            encoding="utf-8")
     else:

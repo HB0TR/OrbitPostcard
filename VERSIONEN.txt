@@ -7,6 +7,11 @@ Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
   - Erste echte Bilder von der ISS empfangen: Ueberflug vom 1.1.2027, zwei vollstaendige Bilder
   - Live-Bild: Der Bildanfang wird erst uebernommen, wenn die Startkennung ganz da ist. Vorher war etwa jedes
     zwoelfte Live-Bild verschoben und falsch gefaerbt. Die gespeicherten Bilder waren immer richtig
+  - Bilder: Nach dem Hochladen bei ARISS laesst sich ein Bild als eingereicht markieren, dann steht das Datum dabei
+  - Einstellungen: Name, Rufzeichen, E-Mail und Antenne fuer ARISS einmal eintragen. Sie liegen neu im
+    Windows-Profil und gelten fuer alle Versionen, bisherige Angaben werden uebernommen
+  - Tonaufnahmen: Knopf "Loeschen" mit Rueckfrage. Gewaehlt wird, ob auch das Rohsignal weg soll. Die Dateien
+    kommen in den Papierkorb, Bilder und Videos bleiben
 
 0.17.4   31.12.2026   (Testversion)
   - ADS-B: Die Liste behaelt alle Flugzeuge seit dem Einschalten und zaehlt vorwaerts. Gerade hoerbare stehen

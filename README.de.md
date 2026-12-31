@@ -38,6 +38,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
 - das Programmfenster während des Überflugs mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)
+- bereitet die Angaben für das ARISS-Diplom vor, einmal in den Einstellungen hinterlegt, und merkt sich, welche Bilder du eingereicht hast
 - Oberfläche auf Deutsch und Englisch, oben rechts umschaltbar
 
 ## Was du brauchst

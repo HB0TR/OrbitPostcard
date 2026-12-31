@@ -38,6 +38,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - continues an enabled automatic recording after a restart
 - can film the program window during the pass (screen video without sound, the sound is saved as a separate WAV file)
+- prepares the details for the ARISS award, stored once in the settings, and notes which images you have submitted
 - user interface in English and German, switchable at the top right
 
 ## Requirements
