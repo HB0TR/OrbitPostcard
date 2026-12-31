@@ -71,6 +71,7 @@ class AdsbFaden:
         self.pro_s, self.zeiten = 0, deque()
         self.impulse = deque()                  # (Zeit, Anzahl) der letzten 5 s
         self.gesehen = set()                    # alle Flugzeuge seit dem Einschalten
+        self.frueher, self.frueher_nr = {}, 0   # nicht mehr zu hören, aber seit dem Einschalten gesehen
         self.probe = None                       # die ersten 2 s Rohsignal zum Nachprüfen
         self.schloss = threading.Lock()
         self.faden = threading.Thread(target=self.lauf, daemon=True)
@@ -148,14 +149,33 @@ class AdsbFaden:
     def _stand(self):
         self.gemeldet = time.monotonic()
         t = time.time()
-        self.schreiben(self.himmel.aufraeumen(t))
+        weg = self.himmel.aufraeumen(t)
+        self.schreiben(weg)
+        self._merken_frueher(weg)
+        liste = self.himmel.liste(t)
         while self.zeiten and t - self.zeiten[0] > 5:
             self.zeiten.popleft()
         while self.impulse and t - self.impulse[0][0] > 5:
             self.impulse.popleft()
-        self.zeigen({"impulse": round(sum(n for _, n in self.impulse) / 5, 1), "pro_s": round(len(self.zeiten) / 5, 1), "gesehen": len(self.gesehen),
+        self.zeigen({"impulse": round(sum(n for _, n in self.impulse) / 5, 1), "pro_s": round(len(self.zeiten) / 5, 1), "gesehen": len(self.gesehen), "frueher_nr": self.frueher_nr,
                      "meldungen": self.himmel.meldungen, "rate": self.rate / 1e6,
-                     "liste": [self._zeile(f, t) for f in sorted(self.himmel.liste(t), key=lambda f: f.get("km", 9999))]})
+                     "liste": [self._zeile(f, t) for f in sorted(liste, key=lambda f: f.get("km", 9999))]})
+
+    def _merken_frueher(self, weg):
+        """Hält fest, was nicht mehr zu hören ist. Kommt ein Flugzeug wieder, zählen beide Male zusammen."""
+        for f in weg:
+            alt = self.frueher.get(f["icao"], {})
+            z = {k: f[k] for k in ("icao", "ruf", "art", "hoehe_m") if f.get(k) not in (None, "")}
+            nah = min((x for x in (f.get("nah"), alt.get("nah")) if x is not None), default=None)
+            z = {**{k: alt[k] for k in ("ruf", "art", "hoehe_m") if k in alt}, **z, "n": f["n"] + alt.get("n", 0),
+                 "zuletzt": round(f["zuletzt"] * 1000)}
+            if nah is not None:
+                z["nah"] = round(nah, 1)
+            self.frueher = {**self.frueher, f["icao"]: z}        # neues Wörterbuch, das Fenster liest nebenher
+        self.frueher_nr += bool(weg)
+
+    def frueher_liste(self):
+        return sorted(self.frueher.values(), key=lambda z: -z["zuletzt"])
 
     def _wasserfall(self, x):
         """Zwei Zeilen pro Sekunde mit den Spitzenwerten. Ein Mittelwert würde Impulse von 0,1 ms verstecken."""

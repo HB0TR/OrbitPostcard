@@ -3,6 +3,11 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.17.4   31.12.2026   (Testversion)
+  - ADS-B: Die Liste behaelt alle Flugzeuge seit dem Einschalten und zaehlt vorwaerts. Gerade hoerbare stehen
+    oben, fruehere blass darunter mit Uhrzeit
+  - Die Zahl der Flugzeuge steht beim Empfang auf einer eigenen Zeile
+
 0.17.3   31.12.2026   (Testversion)
   - Wird das Programm geschlossen und gleich wieder gestartet, startet auch SDRconnect wieder
   - Das vorige Protokoll bleibt als protokoll_vorher.txt erhalten

@@ -40,7 +40,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "0.17.3"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "0.17.4"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -788,6 +788,7 @@ def adsb_faden():
         setze(live=None, warnung=None, aprs=None, livebild=None, frequenz=modul_adsb.FREQUENZ_HZ / 1e6)
         setze(adsb={"pro_s": 0, "gesehen": 0, "meldungen": 0, "rate": 0, "liste": []})
         faden = modul_adsb.AdsbFaden(lambda a: setze(adsb=a), wasserfall)
+        flugzeuge_frueher[:] = [faden.frueher_liste]
         asyncio.run(modul_adsb.hoeren(melden, stopp, faden, wuensche_sichern))
         setze(status="ADS-B beendet")
     except Exception as e:
@@ -803,6 +804,9 @@ def adsb_faden():
             frisch.pop(f, None)
         setze(phase="bereit", adsb=None, frequenz=kern.FREQUENZ_HZ / 1e6)
         weck.set()
+
+
+flugzeuge_frueher = []           # liefert die Flugzeuge, die nicht mehr zu hören sind
 
 
 def empfang_faden(mhz):
@@ -1286,6 +1290,8 @@ class Seite(BaseHTTPRequestHandler):
                 self.antwort(alle)
             elif u.path == "/":
                 self.antwort((ORDNER / "fenster.html").read_bytes(), "text/html; charset=utf-8")
+            elif u.path == "/api/flugzeuge":
+                self.antwort(flugzeuge_frueher[0]() if flugzeuge_frueher else [])
             elif u.path == "/api/stand":
                 self.antwort(stand())
             elif u.path == "/api/leitung":
