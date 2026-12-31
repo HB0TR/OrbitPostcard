@@ -1,0 +1,1291 @@
+"""OrbitPostcard: steuert SDRconnect, nimmt ISS-Überflüge auf und dekodiert die SSTV-Bilder.
+
+Das Fenster ist eine lokale Seite im Browser (nur auf diesem Computer erreichbar).
+"""
+import asyncio
+import csv
+import datetime as dt
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+import wave
+import webbrowser
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+ORDNER = Path(__file__).resolve().parent
+if sys.stdout is None or "--protokoll" in sys.argv:
+    sys.stdout = sys.stderr = open(ORDNER / "protokoll.txt", "w", encoding="utf-8", buffering=1)
+
+import aprs_dekoder
+import film_index
+import iss_kern as kern
+import numpy as np
+import sstv_dekoder as dek
+from websockets.sync.client import connect as ws_verbinden
+
+PORT = 8437
+VERSION = "0.12.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+FILME = ORDNER / "Filme"
+SPERRE_DATEI = ORDNER / "rauschsperre.json"
+FILM_LISTE = ORDNER / "filme_fertig.json"
+WIN = sys.platform == "win32"
+STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SDRCONNECT = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "SDRplay" / "SDRconnect" / "SDRconnect.exe"]
+SDR_CONFIG = Path(os.environ.get("APPDATA") or ORDNER) / "SDRplay" / "SDRconnect" / "config.json"
+BILDER = ORDNER / "Bilder"
+ANGABEN = ORDNER / "meine_angaben.json"
+WUENSCHE = ORDNER / "einstellungen.json"
+ZEITRAUM = ORDNER / "sstv_zeitraum.json"
+BEISPIEL = ORDNER / "Beispiel_Testbild.wav"
+sperre = threading.RLock()
+stopp = threading.Event()
+weck = threading.Event()
+
+Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
+    "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
+    "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
+    "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
+    "antennentest": None, "aprs": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+}
+verlauf = deque(maxlen=1500)
+fluege, fluege_zeit = [], 0.0
+live_png, live_nr = b"", 0
+letzter_abruf = time.time()
+leitungen = 0                # offene Fenster, jedes hält eine Verbindung
+fenster_zu = 0.0             # Zeitpunkt, an dem das letzte Fenster geschlossen wurde
+
+
+wf_zeilen, wf_nr = deque(maxlen=90), 0
+
+
+def wasserfall(zeile):
+    global wf_nr
+    with sperre:
+        wf_nr += 1
+        wf_zeilen.append((wf_nr, zeile))
+
+
+kern.wasserfall = wasserfall
+
+
+def strom():
+    """Netzteil da? Gibt None (unbekannt) oder (am Netz, Akku in %) zurück."""
+    if not WIN:
+        return None
+    import ctypes
+
+    class Lage(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ubyte) for n in ("netz", "flag", "prozent", "spar")] + \
+                   [(n, ctypes.c_uint32) for n in ("rest", "voll")]
+    p = Lage()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p)) or p.netz > 1:
+        return None
+    return [bool(p.netz), p.prozent if p.prozent <= 100 else None]
+
+
+def zeitraum_laden():
+    """Zeitraum, in dem die ISS Bilder sendet (UTC). Vorgabe: ARISS Series 36, Stand 30.12.2026."""
+    a = {"von": "2026-12-31T09:45:00+00:00", "bis": "2027-01-08T16:30:00+00:00"}
+    try:
+        a.update(json.loads(ZEITRAUM.read_text(encoding="utf-8")))
+        return [ms(dt.datetime.fromisoformat(a[k])) for k in ("von", "bis")]
+    except (OSError, ValueError, TypeError):
+        return [ms(dt.datetime(2026, 12, 31, 9, 45, tzinfo=dt.timezone.utc)),
+                ms(dt.datetime(2027, 1, 8, 16, 30, tzinfo=dt.timezone.utc))]
+
+
+sstv = []                    # Zeitraum mit Bildern: [von, bis] in ms
+iss_lage, iss_zeit = None, 0.0
+
+
+def iss_jetzt():
+    """Höhe, Geschwindigkeit und Entfernung der ISS, höchstens einmal pro Sekunde gerechnet."""
+    global iss_lage, iss_zeit
+    if time.monotonic() - iss_zeit > 1 and fluege_zeit:
+        iss_zeit = time.monotonic()
+        try:
+            h, v, d = kern.lage(kern.satellit(), kern.jetzt())
+            iss_lage = {"hoehe": round(h), "kmh": round(v), "fern": round(d)}
+        except Exception as e:
+            iss_lage = None
+            print("ISS-Lage:", repr(e))
+    return iss_lage
+
+
+def setze(**k):
+    with sperre:
+        Z.update(k)
+
+
+# Lautstärke: SDRconnect (1.0.12) kennt über die Schnittstelle nur 0..50. 50 ist sein Regler ganz
+# rechts, grössere Werte ignoriert es. Unsere Anzeige 0..100 % entspricht dem ganzen Reglerweg.
+LAUT_MAX = 50
+
+
+def laut_zu_sdr(anzeige):
+    return round(max(0, min(100, anzeige)) * LAUT_MAX / 100)
+
+
+def sdr_zu_laut(wert):
+    return None if wert is None else round(max(0, min(LAUT_MAX, wert)) * 100 / LAUT_MAX)
+
+
+def ms(t):
+    return round(t.timestamp() * 1000)
+
+
+# ------------------------------------------------------------------ Überflüge
+def fluege_rechnen():
+    global fluege, fluege_zeit
+    try:
+        sat = kern.satellit()
+        neu = kern.ueberfluege(sat, 72)
+        tage = abs(kern.TS.now() - sat.epoch)
+        setze(bahndaten=f"{tage:.1f} Tage alt".replace(".", ",") + (" – bitte neu laden!" if tage > 3 else ""))
+    except Exception as e:
+        neu = []
+        setze(bahndaten=f"fehlen ({e})")
+    with sperre:
+        fluege, fluege_zeit = neu, time.time()
+
+
+def flug_finden(auf_ms):
+    with sperre:
+        n = min(fluege, key=lambda f: abs(ms(f[0]) - auf_ms), default=None)
+    if n is None or abs(ms(n[0]) - auf_ms) > 180_000:
+        raise kern.Abbruch("Diesen Überflug gibt es nicht mehr. Bitte neu wählen.")
+    return n
+
+
+def bahnpunkte(flug):
+    sat, (auf, hoch, ab) = kern.satellit(), flug
+    punkte, t = [], auf
+    while t <= ab + dt.timedelta(seconds=1):
+        el, az, _ = kern.position(sat, t)
+        punkte.append([ms(t), round(float(az), 2), round(float(el), 2)])
+        t += dt.timedelta(seconds=2)
+    return {"locator": kern.LOCATOR, "max": round(float(hoch[1])), "tmax": ms(hoch[0]), "bahn": punkte}
+
+
+# ------------------------------------------------------------------ SDRconnect
+def port_offen():
+    try:
+        with socket.create_connection(("127.0.0.1", 5454), 0.5):
+            return True
+    except OSError:
+        return False
+
+
+def sdr_prozesse():
+    """Prozessnummern aller laufenden SDRconnect, None wenn Windows keine Auskunft gibt."""
+    if not WIN:
+        return [1] if port_offen() else []
+    try:
+        aus = subprocess.run(["tasklist", "/FI", "IMAGENAME eq SDRconnect.exe", "/FO", "CSV", "/NH"], check=True,
+                             capture_output=True, text=True, errors="replace", creationflags=STILL, timeout=15).stdout
+        return [int(n) for n in re.findall(r'"SDRconnect\.exe","(\d+)"', aus, re.I)]
+    except Exception as e:
+        print("tasklist:", repr(e))
+        return None
+
+
+def sdr_laeuft():
+    return sdr_prozesse() != []                    # im Zweifel gilt: läuft schon
+
+
+def websocket_stand():
+    """Was in den Einstellungen von SDRconnect steht: an, aus, geschuetzt oder unbekannt."""
+    try:
+        g = json.loads(SDR_CONFIG.read_text(encoding="utf-8-sig"))["global_settings"]
+    except (OSError, ValueError, KeyError):
+        return "unbekannt"
+    if g.get("WebSocketTlsEnabled") or g.get("WebSocketAuthenticationEnabled"):
+        return "geschuetzt"
+    return "an" if g.get("WebSocketInterfaceEnabled") else "aus"
+
+
+def websocket_einschalten():
+    """Schaltet den WebSocket Server in der Einstellungsdatei ein. Nur aufrufen, wenn SDRconnect
+    nicht läuft, weil es die Datei beim Schliessen neu schreibt. Alles andere bleibt unverändert."""
+    if websocket_stand() != "aus":
+        return False
+    roh = SDR_CONFIG.read_bytes()
+    neu, n = re.subn(rb'("WebSocketInterfaceEnabled"\s*:\s*)false', rb"\1true", roh, count=1)
+    if not n:                                       # ältere Datei ohne diesen Eintrag
+        neu, n = re.subn(rb'("global_settings"\s*:\s*\{)', rb'\1 "WebSocketInterfaceEnabled": true,', roh, count=1)
+    if not n or json.loads(neu.decode("utf-8-sig"))["global_settings"].get("WebSocketInterfaceEnabled") is not True:
+        return False
+    sicherung = SDR_CONFIG.with_name("config_vor_OrbitPostcard.json")
+    if not sicherung.exists():
+        sicherung.write_bytes(roh)
+    zwischen = SDR_CONFIG.with_name("config_OrbitPostcard.tmp")
+    zwischen.write_bytes(neu)
+    os.replace(zwischen, SDR_CONFIG)
+    print("WebSocket Server in SDRconnect eingeschaltet")
+    return True
+
+
+def sdr_neu_mit_websocket():
+    """Schliesst SDRconnect, schaltet den WebSocket Server ein und startet es wieder."""
+    global letzter_start
+    try:
+        setze(sdr="startet", status="SDRconnect wird neu gestartet ...")
+        for p in sdr_prozesse() or []:
+            subprocess.run(["taskkill", "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
+        ende = time.monotonic() + 20
+        while sdr_prozesse() and time.monotonic() < ende:
+            time.sleep(0.5)
+        if sdr_prozesse():
+            raise kern.Abbruch("SDRconnect liess sich nicht schliessen. Bitte schliess es von Hand.")
+        letzter_start = 0.0
+        sdr_starten()
+        setze(status="")
+    except Exception as e:
+        print("Neustart SDRconnect:", repr(e))
+        setze(warnung=str(e), status="", sdr="kein_websocket")
+    finally:
+        neustart.clear()
+
+
+neustart = threading.Event()
+start_sperre = threading.Lock()
+letzter_start = 0.0
+
+
+def sdr_starten():
+    """Startet SDRconnect höchstens einmal, auch wenn mehrere Stellen gleichzeitig fragen."""
+    global letzter_start
+    with start_sperre:
+        if time.monotonic() - letzter_start < 30 or port_offen() or sdr_laeuft():
+            sdr_minimieren()
+            return
+        exe = next((p for p in SDRCONNECT if p.exists()), None)
+        if exe is None:
+            setze(sdr="fehlt")
+            raise kern.Abbruch("SDRconnect wurde nicht gefunden.")
+        try:
+            websocket_einschalten()
+        except Exception as e:
+            print("WebSocket einschalten:", repr(e))
+        letzter_start = time.monotonic()
+        setze(sdr="startet")
+        print("Starte SDRconnect")
+        si = None
+        if WIN:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags, si.wShowWindow = subprocess.STARTF_USESHOWWINDOW, 7      # minimiert, ohne Fokus
+        subprocess.Popen([str(exe)], cwd=str(exe.parent), startupinfo=si)
+    sdr_minimieren()
+
+
+def sdr_doppelte_schliessen():
+    """Läuft SDRconnect mehrfach, bleibt nur das mit dem WebSocket-Anschluss. Die anderen Fenster
+    werden normal geschlossen, wie mit dem X. Nie während einer Aufnahme."""
+    pids = sdr_prozesse()
+    if not WIN or not pids or len(pids) < 2:
+        return
+    aus = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace",
+                         creationflags=STILL, timeout=15).stdout
+    m = re.search(r":5454\s+\S+:0\s+\S+\s+(\d+)", aus)
+    if not m or int(m[1]) not in pids:
+        return                                     # unklar, welches das richtige ist: nichts anfassen
+    zuviel = [str(p) for p in pids if p != int(m[1])]
+    print("SDRconnect läuft mehrfach:", pids, "behalte", m[1])
+    for p in zuviel:
+        subprocess.run(["taskkill", "/PID", p], capture_output=True, creationflags=STILL, timeout=15)
+    setze(status="SDRconnect lief mehrfach, das überzählige wurde geschlossen")
+
+
+def fenster_stellen(muster, befehl, ruhe):
+    """Sucht ein Windows-Fenster nach Titel und minimiert (7) oder maximiert (3) es."""
+    if not WIN:
+        return
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    typ = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    fertig = u.IsIconic if befehl == 7 else u.IsZoomed
+
+    def lauf():
+        ruhig, ende = 0, time.monotonic() + 45
+        while time.monotonic() < ende and ruhig < ruhe:
+            da, offen = [], []
+
+            def jedes(h, _):
+                t = ctypes.create_unicode_buffer(200)
+                u.GetWindowTextW(wintypes.HWND(h), t, 200)
+                if u.IsWindowVisible(wintypes.HWND(h)) and re.match(muster, t.value):
+                    da.append(h)
+                    if not fertig(wintypes.HWND(h)):
+                        offen.append(h)
+                return True
+            u.EnumWindows(typ(jedes), 0)
+            for h in offen:
+                u.ShowWindow(wintypes.HWND(h), befehl)
+            ruhig = ruhig + 1 if da and not offen else 0
+            time.sleep(0.5)
+    threading.Thread(target=lauf, daemon=True).start()
+
+
+def sdr_minimieren():
+    fenster_stellen(r"SDRconnect \d", 7, 6)
+
+
+def sdr_pruefen():
+    """Fragt SDRconnect kurz ab. Läuft nie während einer Aufnahme."""
+    if not port_offen():
+        return "kein_websocket" if sdr_laeuft() else "aus"
+    try:
+        with ws_verbinden(kern.ADRESSE, open_timeout=3, max_size=None) as ws:
+            def frage(ereignis, name, wert=""):
+                ws.send(json.dumps({"event_type": ereignis, "property": name, "device": "primary", "value": str(wert)}))
+            gesetzt = False
+            while kern.auftraege:
+                frage("set_property", *kern.auftraege.popleft())
+                gesetzt = True
+            if gesetzt:
+                time.sleep(0.4)
+            namen = ("active_antenna", "valid_antennas", "lna_state", "lna_state_min", "lna_state_max",
+                     "audio_mute", "audio_volume_percent")
+            for n in namen:
+                frage("get_property", n)
+            e, ende = {}, time.monotonic() + 3
+            while time.monotonic() < ende and len(e) < len(namen):
+                try:
+                    m = json.loads(ws.recv(timeout=2))
+                except TimeoutError:
+                    break
+                except (ValueError, TypeError):
+                    continue
+                if m.get("event_type") == "get_property_response" and m.get("property") in namen:
+                    e[m["property"]] = m.get("value")
+            if e:
+                melden("empfaenger", e)
+            return "bereit"
+    except Exception as e:
+        print("Prüfung:", repr(e))
+    return "kein_websocket"
+
+
+def schluss_waechter():
+    """Beendet Programm und SDRconnect, sobald das Fenster zu ist und keine Aufnahme mehr läuft."""
+    while True:
+        time.sleep(1)
+        zu = not leitungen and fenster_zu and time.time() - fenster_zu > 6
+        verwaist = not leitungen and time.time() - letzter_abruf > 300
+        if (zu or verwaist) and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
+            stopp.set()
+            time.sleep(1.5)
+            print("Fenster geschlossen, beende SDRconnect und das Programm.")
+            if WIN:
+                for p in sdr_prozesse() or []:      # normal schliessen, wie mit dem X
+                    subprocess.run(["taskkill", "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
+            os._exit(0)
+
+
+def waechter():
+    seit = time.time()
+    doppelt = 0.0
+    while True:
+        if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
+            s = sdr_pruefen()
+            if s == "aus" and WIN and not any(p.exists() for p in SDRCONNECT):
+                s = "fehlt"
+            if s == "kein_websocket" and (time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40):
+                s = "startet"
+            if s in ("aus", "bereit"):
+                seit = time.time() if s == "aus" else 0
+            if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
+                setze(sdr=s, ws=websocket_stand() if s == "kein_websocket" else "")
+            if s == "bereit" and Z["phase"] == "bereit" and time.time() - doppelt > 20:
+                doppelt = time.time()
+                try:
+                    sdr_doppelte_schliessen()
+                except Exception as e:
+                    print("Doppelte:", repr(e))
+        if time.time() - fluege_zeit > 120:
+            fluege_rechnen()
+        weck.wait(8 if Z["sdr"] == "bereit" else 3)
+        weck.clear()
+
+
+# ------------------------------------------------------------------ Töne
+def piep(hz, dauer, anzahl=1):
+    if not Z["piep"]:
+        return
+
+    def los():
+        try:
+            import winsound
+            for _ in range(anzahl):
+                winsound.Beep(hz, dauer)
+                time.sleep(0.12)
+        except Exception:
+            pass
+    threading.Thread(target=los, daemon=True).start()
+
+
+def countdown(auf):
+    """Zweimal piepen 60 s vor Aufgang, kurz bei den letzten 5 s, lang bei Aufgang."""
+    for vor, hz, dauer, n in [(60, 900, 250, 2)] + [(k, 900, 90, 1) for k in (5, 4, 3, 2, 1)] + [(0, 1400, 700, 1)]:
+        while (rest := (auf - kern.jetzt()).total_seconds() - vor) > 0:
+            if stopp.wait(min(rest, 1)):
+                return
+        if rest > -1:
+            piep(hz, dauer, n)
+
+
+# ------------------------------------------------------------------ Live-Dekoder
+class LiveFaden:
+    def __init__(self, fs, stamm):
+        self.dekoder, self.stuecke, self.aus, self.stamm, self.nr = dek.Live(fs), deque(), False, stamm, 0
+        self.takt = 1.5
+        threading.Thread(target=self.lauf, daemon=True).start()
+
+    def ton(self, links):
+        self.stuecke.append(np.array(links, dtype=np.int16))
+
+    def lauf(self):
+        global live_png, live_nr
+        while not self.aus:
+            t0 = time.monotonic()
+            try:
+                stuecke = []
+                while self.stuecke:
+                    stuecke.append(self.stuecke.popleft())
+                if stuecke:
+                    self.dekoder.ton(np.concatenate(stuecke))
+                    bild = self.dekoder.schritt()
+                    if bild:
+                        rgb, zeilen, fertig = bild
+                        tmp = ORDNER / "live.png"
+                        dek.png_schreiben(tmp, rgb)
+                        live_png, live_nr = tmp.read_bytes(), live_nr + 1
+                        self.nr += fertig
+                        setze(livebild={"nr": live_nr, "prozent": round(100 * zeilen / dek.ZEILEN), "fertig": fertig,
+                                        "anzahl": self.nr})
+            except Exception:
+                traceback.print_exc()             # Live-Fehler dürfen die Aufnahme nie stören
+            time.sleep(max(0.1, self.takt - (time.monotonic() - t0)))
+
+
+# Pakete der ISS und der Stationen am Boden bleiben getrennt, in der Anzeige und in den Dateien
+aprs_listen = {n: deque(maxlen=200) for n in ("APRS-ISS", "APRS-144.800")}
+aprs_zaehler = dict.fromkeys(aprs_listen, 0)
+
+
+class AprsFaden:
+    """Dekodiert APRS-Pakete neben dem Empfang, zeigt sie an und schreibt sie in eine Textdatei.
+
+    Arbeitet mit dem Rohsignal und zwei eigenen, verschieden schmalen Empfängern."""
+
+    def __init__(self, name):
+        self.name, self.liste = name, aprs_listen[name]
+        self.wege = [(kern.FmEmpfang(b), aprs_dekoder.Aprs(50_000)) for b in (4500, 6500)]
+        self.stuecke, self.aus, self.nr, self.gesehen = deque(), False, 0, {}
+        self.wav, self.wav_n = None, 0
+        setze(aprs=list(self.liste))
+        threading.Thread(target=self.lauf, daemon=True).start()
+
+    def iq(self, roh, versatz):
+        self.stuecke.append((roh, versatz))
+
+    def neu(self, p):
+        """Zeigt ein Paket an und schreibt es auf. Beide Wege finden oft dasselbe."""
+        k, t = (p["von"], p["an"], p["weg"], p["roh"]), time.monotonic()
+        if t - self.gesehen.get(k, -9) < 3:
+            return
+        self.gesehen[k] = t
+        self.nr += 1
+        aprs_zaehler[self.name] += 1
+        jetzt = dt.datetime.now()
+        if "breite" in p:
+            p["km"], p["az"] = entfernung(p["breite"], p["laenge"])
+        p["nr"], p["zeit"] = aprs_zaehler[self.name], jetzt.strftime("%H:%M:%S")
+        self.liste.appendleft(p)
+        setze(aprs=list(self.liste))
+        with open(kern.AUFNAHMEN / f"{self.name}_{jetzt:%Y-%m-%d}.txt", "a", encoding="utf-8") as f:
+            f.write(f"{p['zeit']}  {p['kopf']}{',' + p['weg'] if p['weg'] else ''}:{p['roh']}\n")
+        tabelle = kern.AUFNAHMEN / f"{self.name}_{jetzt:%Y-%m-%d}.csv"      # für Excel: Strichpunkt, UTF-8 mit Kennung
+        zeile = [p["zeit"], p["von"], p["an"], (p["ueber"] + "," if "ueber" in p else "") + p["weg"], p.get("art", ""), p.get("km", ""), p.get("az", ""),
+                 *(f"{p[k]:.5f}".replace(".", ",") if k in p else "" for k in ("breite", "laenge")), p["text"]]
+        zeile = ["'" + z if isinstance(z, str) and re.match(r"[=+@]|-\D", z) else z for z in zeile]     # nie als Formel öffnen
+        neu = not tabelle.exists()
+        with open(tabelle, "a", encoding="utf-8-sig" if neu else "utf-8", newline="") as f:
+            w = csv.writer(f, delimiter=";")
+            if neu:
+                w.writerow(["Zeit/Time", "Von/From", "An/To", "Weg/Path", "Art/Type", "km", "Richtung/Bearing", "Breite/Lat", "Länge/Lon", "Text"])
+            w.writerow(zeile)
+
+    def lauf(self):
+        while True:
+            ende = self.aus
+            try:
+                while self.stuecke:
+                    versatz, teile = self.stuecke[0][1], []
+                    while self.stuecke and self.stuecke[0][1] == versatz and len(teile) < 40:
+                        teile.append(self.stuecke.popleft()[0])
+                    roh = b"".join(teile)
+                    self.sichern(roh)
+                    d = np.frombuffer(roh, "<i2").astype(np.float32)
+                    x = d[0::2] + 1j * d[1::2]
+                    for empfang, dekoder in self.wege:
+                        for p in dekoder.ton(empfang.ton(x, versatz)):
+                            self.neu(p)
+            except Exception:
+                traceback.print_exc()
+            if ende:
+                if self.wav:
+                    self.wav.close()
+                return
+            time.sleep(0.4)
+
+    def sichern(self, roh):
+        """Behält die ersten 90 s Rohsignal der letzten APRS-Sitzung zum Nachprüfen."""
+        if self.wav is None:
+            self.wav = wave.open(str(kern.AUFNAHMEN / f"{self.name}_letzte_IQ.wav"), "wb")
+            self.wav.setparams((2, 2, kern.ABTASTRATE, 0, "NONE", ""))
+        if self.wav_n < kern.ABTASTRATE * 360:
+            self.wav.writeframesraw(roh)
+            self.wav_n += len(roh)
+
+
+def entfernung(b, l):
+    """Entfernung (km) und Richtung (Grad) vom eigenen Standort."""
+    b0, l0 = (math.radians(x) for x in kern.locator_zu_grad(kern.LOCATOR))
+    b1, l1 = math.radians(b), math.radians(l)
+    d = math.acos(max(-1, min(1, math.sin(b0) * math.sin(b1) + math.cos(b0) * math.cos(b1) * math.cos(l1 - l0))))
+    az = math.atan2(math.sin(l1 - l0) * math.cos(b1),
+                    math.cos(b0) * math.sin(b1) - math.sin(b0) * math.cos(b1) * math.cos(l1 - l0))
+    return round(d * 6371), round(math.degrees(az)) % 360
+
+
+def modus(hoch_ms):
+    """SSTV hat Vorrang. Ausserhalb des angekündigten Zeitraums wird auf APRS gehört."""
+    if not sstv:
+        sstv[:] = zeitraum_laden()
+    return "sstv" if sstv[0] <= hoch_ms <= sstv[1] else "aprs"
+
+
+# ------------------------------------------------------------------ Aufnahme
+def melden(art, wert):
+    if art == "status":
+        setze(status=wert)
+    elif art == "einstellungen":
+        setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else None)
+    elif art == "empfaenger":
+        def zahl(n):
+            try:
+                return int(float(wert.get(n)))
+            except (TypeError, ValueError):
+                return None
+        e = {"antenne": wert.get("active_antenna"),
+                          "antennen": [a.strip() for a in (wert.get("valid_antennas") or "").split(",") if a.strip()],
+                          "lna": zahl("lna_state"), "min": zahl("lna_state_min"), "max": zahl("lna_state_max"),
+                          "stumm": str(wert.get("audio_mute")).lower() == "true", "laut": sdr_zu_laut(zahl("audio_volume_percent"))}
+        with sperre:
+            if e["laut"] is None:                  # Antwort fehlt: bisherigen Stand behalten
+                e.update({f: Z["empfaenger"].get(f) for f in ("laut", "stumm")})
+            e.update({f: w for f, (w, bis) in frisch.items() if time.monotonic() < bis})
+            Z["empfaenger"] = e
+    elif art == "live":
+        for k in ("signal", "snr"):
+            try:
+                wert[k] = round(float(wert[k]), 1)
+            except (TypeError, ValueError):
+                wert[k] = None
+        with sperre:
+            verlauf.append((round(time.time(), 1), wert["signal"], wert["snr"]))
+            Z["live"] = wert
+    elif art == "ergebnis":
+        setze(ergebnis={**wert, "ton": wert["ton"] and wert["ton"].name, "iq": wert["iq"] and wert["iq"].name,
+                        "beginn": wert["beginn"] and ms(wert["beginn"])})
+
+
+def aufnahme_faden(art, flug):
+    kern.wach_halten(True)
+    live = None
+    try:
+        with sperre:
+            verlauf.clear()
+        setze(ergebnis=None, live=None, livebild=None, warnung=None, aprs=None)
+        frequenz, aprs = kern.FREQUENZ_HZ, False
+        if art == "aufnahme":
+            auf, hoch, ab = flug
+            aprs = modus(ms(hoch[0])) == "aprs"
+            if aprs:
+                frequenz = kern.APRS_HZ
+            sat = kern.satellit()
+            setze(phase="wartet", status="Wartet auf den Überflug", ueberflug=ms(auf))
+            threading.Thread(target=countdown, args=(auf,), daemon=True).start()
+            beginn = auf - dt.timedelta(seconds=kern.VORLAUF_S)
+            gestartet = False
+            while (rest := (beginn - kern.jetzt()).total_seconds()) > 0:
+                if rest < 180 and Z["sdr"] == "aus" and not gestartet:
+                    gestartet = True
+                    try:
+                        sdr_starten()
+                    except Exception as e:
+                        setze(warnung=str(e))
+                if stopp.wait(min(rest, 1)):
+                    return
+            ende, name = ab + dt.timedelta(seconds=kern.NACHLAUF_S), "ISS-APRS" if aprs else "ISS"
+
+            def bahn(t):
+                return kern.position(sat, t, frequenz)
+        else:
+            start, dauer = kern.jetzt(), 40
+            ende, name = start + dt.timedelta(seconds=dauer), "Test"
+
+            def bahn(t):
+                x = min(1, max(0, (t - start).total_seconds() / dauer))
+                return 87 * math.sin(math.pi * x), 243.0 if x < .5 else 65.0, \
+                    kern.FREQUENZ_HZ + 10_000 * math.cos(math.pi * x)
+        setze(phase=art, status="Verbinde mit SDRconnect ...", frequenz=frequenz / 1e6)
+        live = AprsFaden("APRS-ISS") if aprs else LiveFaden(48000, name)
+        asyncio.run(kern.aufnehmen(ende, bahn, name, melden, stopp, None if aprs else live.ton, frequenz,
+                                   live.iq if aprs else None))
+        live.aus = True
+        erg = Z["ergebnis"]
+        if erg and erg["pegel"] > 99:
+            setze(warnung="Der Ton war übersteuert. Die Bilder kommen aus dem Rohsignal.")
+        if aprs:
+            time.sleep(1.5)
+            setze(status=f"Überflug vorbei, {live.nr} APRS-Pakete empfangen")
+            return
+        if erg and (erg["ton"] or erg["iq"]):
+            info = {"art": name, "beginn_utc_ms": erg["beginn"], "locator": kern.LOCATOR,
+                    "signal_max": max((s for _, s, _ in verlauf if s is not None), default=None)}
+            if flug:
+                info |= {"aufgang": ms(flug[0]), "untergang": ms(flug[2]), "max_hoehe": round(float(flug[1][1]))}
+            setze(phase="dekodieren", status="Aufnahme beendet, dekodiere die Bilder ...")
+            neu = []
+            if erg["ton"]:
+                (kern.AUFNAHMEN / (Path(erg["ton"]).stem + ".json")).write_text(json.dumps(info), encoding="utf-8")
+                neu = dekodieren(kern.AUFNAHMEN / erg["ton"])
+            if erg["iq"]:
+                aus_rohsignal(kern.AUFNAHMEN / erg["iq"], bahn, info, neu)
+        else:
+            setze(warnung="Es kam kein Ton von SDRconnect. Bitte die Testaufnahme wiederholen.")
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"Fehler: {e}")
+    finally:
+        if live:
+            live.aus = True
+        kern.wach_halten(False)
+        setze(phase="bereit", ueberflug=None, frequenz=kern.FREQUENZ_HZ / 1e6)
+        if stopp.is_set():
+            setze(status="Gestoppt")
+
+
+def aus_rohsignal(iq, bahn, info, schon):
+    """Zweiter, unabhängiger Weg: Rohsignal selbst demodulieren und dekodieren. Behalten werden
+    nur Bilder, die sonst fehlen oder deutlich besser sind."""
+    ziel = iq.with_name(iq.stem + "-Ton.wav")
+    start = dt.datetime.fromtimestamp(info["beginn_utc_ms"] / 1000, dt.timezone.utc)
+    try:
+        setze(dekodiert={"datei": iq.name, "prozent": 0}, status="Gegenprobe mit dem Rohsignal ...")
+        t0 = time.monotonic()
+        kern.iq_zu_ton(iq, ziel, lambda s: float(bahn(start + dt.timedelta(seconds=s))[2]),
+                       fortschritt=lambda p: setze(dekodiert={"datei": iq.name, "prozent": round(100 * p)}))
+        print(f"Rohsignal demoduliert in {time.monotonic() - t0:.0f} s")
+        ziel.with_suffix(".json").write_text(json.dumps({**info, "weg": "Rohsignal"}), encoding="utf-8")
+    except Exception as e:
+        traceback.print_exc()
+        setze(dekodiert=None, warnung=f"Gegenprobe mit dem Rohsignal fehlgeschlagen: {e}")
+        return
+    behalten = 0
+    for b in dekodieren(ziel):
+        gleich = next((a for a in schon if abs(a["sekunde"] - b["sekunde"]) < 15), None)
+        if gleich and b["guete"] < gleich["guete"] + 4:
+            for endung in (".png", ".json"):
+                (BILDER / b["datei"]).with_suffix(endung).unlink(missing_ok=True)
+        else:
+            behalten += 1
+    n = len(schon) + behalten
+    setze(status="Fertig: " + ("kein Bild gefunden" if not n else "1 Bild gefunden" if n == 1 else f"{n} Bilder gefunden"))
+
+
+def antennentest_faden():
+    try:
+        setze(warnung=None, antennentest=None)
+        p = asyncio.run(kern.antennen_pruefen(melden, stopp))
+        hoechst = {a: [x if x is not None else -999 for x in w] for a, w in p.items()}
+        mehr = {a: sorted(w[i] - max((v[i] for b, v in hoechst.items() if b != a), default=-999)
+                          for i in range(len(w)))[-1] for a, w in hoechst.items()}
+        beste = max(mehr, key=mehr.get, default=None)
+        text = ("Keine Messung möglich." if beste is None else
+                f"Die Antenne ist an {beste}. Dort ist das Signal bis zu {mehr[beste]:.0f} dB stärker."
+                if mehr[beste] >= 10 and all(m < 10 for a, m in mehr.items() if a != beste) else
+                "Kein klarer Unterschied zwischen den Eingängen. Bitte Kabel und Stecker prüfen.")
+        setze(antennentest={"text": text, "beste": beste, "pegel": p}, status=text)
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"Antennentest: {e}", status="")
+    finally:
+        setze(phase="bereit")
+
+
+def empfang_faden(mhz):
+    aprs = None
+    kern.wach_halten(True)
+    try:
+        with sperre:
+            verlauf.clear()
+        kanal = next((n for n, f in (("APRS-144.800", 144.8), ("APRS-ISS", kern.APRS_HZ / 1e6)) if abs(mhz - f) < 0.006), None)
+        aprs = AprsFaden(kanal) if kanal else None
+        setze(live=None, warnung=None, frequenz=mhz, **({} if aprs else {"aprs": None}))
+        asyncio.run(kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
+        setze(status="Empfangstest beendet")
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"Empfangstest: {e}", status="")
+    finally:
+        if aprs:
+            aprs.aus = True
+        setze(frequenz=kern.FREQUENZ_HZ / 1e6)
+        kern.wach_halten(False)
+        setze(phase="bereit")
+
+
+def starten(art, flug=None):
+    if Z["phase"] == "empfang":                    # Empfangstest macht einer Aufnahme Platz
+        stopp.set()
+        ende = time.monotonic() + 10
+        while Z["phase"] != "bereit" and time.monotonic() < ende:
+            time.sleep(0.1)
+    with sperre:
+        if Z["phase"] != "bereit":
+            raise kern.Abbruch("Es läuft schon etwas. Zuerst stoppen.")
+        Z["phase"] = "wartet" if art == "aufnahme" else art
+        Z["status"] = ""
+    stopp.clear()
+    ziel, args = (vorfuehrung, ()) if art == "vorfuehrung" else (empfang_faden, (flug,)) if art == "empfang" \
+        else (antennentest_faden, ()) if art == "antennentest" else (aufnahme_faden, (art, flug))
+    threading.Thread(target=ziel, args=args, daemon=True).start()
+
+
+def vorfuehrung():
+    """Spielt das Testbild in dreifachem Tempo in den Live-Dekoder."""
+    live = None
+    try:
+        setze(livebild=None, aprs=None, ergebnis=None, warnung=None, status="Vorführung: Testbild wird live dekodiert")
+        x, fs = dek.wav_lesen(BEISPIEL)
+        x = np.concatenate([np.zeros(fs), x, np.zeros(fs * 2)]).astype(np.int16)
+        live = LiveFaden(fs, "Vorfuehrung")
+        live.takt = 0.6
+        for i in range(0, len(x), fs // 2):
+            live.ton(x[i:i + fs // 2])
+            if stopp.wait(0.5 / 3):
+                return
+        time.sleep(2)
+        setze(status="Vorführung beendet")
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"Fehler: {e}")
+    finally:
+        if live:
+            live.aus = True
+        setze(phase="bereit")
+
+
+# ------------------------------------------------------------------ Dekodieren und Bilder
+def dekodieren(datei):
+    setze(dekodiert={"datei": datei.name, "prozent": 0})
+    neu = []
+    try:
+        neu = dek.dekodieren(datei, BILDER, lambda p: setze(dekodiert={"datei": datei.name, "prozent": round(100 * p)}))
+        info = {}
+        try:
+            info = json.loads(datei.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        for b in neu:
+            zeit = info["beginn_utc_ms"] + b["sekunde"] * 1000 if info.get("beginn_utc_ms") else None
+            (BILDER / b["datei"]).with_suffix(".json").write_text(
+                json.dumps({**info, **b, "zeit_ms": zeit, "quelle": datei.name}), encoding="utf-8")
+        n = len(neu)
+        if n:
+            setze(fertig=Z["fertig"] + 1)
+        setze(status=f"{datei.name}: " + ("kein Bild gefunden" if not n else "1 Bild gefunden" if n == 1
+                                          else f"{n} Bilder gefunden"))
+    except Exception as e:
+        traceback.print_exc()
+        setze(warnung=f"Dekodieren fehlgeschlagen: {e}")
+    finally:
+        setze(dekodiert=None)
+    return neu
+
+
+def bilder_liste():
+    aus = []
+    for p in sorted(BILDER.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[:60]:
+        try:
+            info = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            info = {}
+        aus.append({**info, "datei": p.name, "stand": int(p.stat().st_mtime)})
+    return aus
+
+
+def aufnahmen_liste():
+    kern.AUFNAHMEN.mkdir(exist_ok=True)
+    d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ")]
+    return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1)}
+            for p in sorted(d, key=lambda p: p.stat().st_mtime, reverse=True)[:40]]
+
+
+def sicher(ordner, name):
+    if not re.fullmatch(r"[\w .()\-]+", name) or ".." in name:
+        raise kern.Abbruch("Ungültiger Dateiname.")
+    p = ordner / name
+    if not p.is_file():
+        raise kern.Abbruch("Datei nicht gefunden.")
+    return p
+
+
+def angaben():
+    try:
+        return json.loads(ANGABEN.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"name": "", "rufzeichen": "", "email": "", "antenne": ""}
+
+
+def ordner_oeffnen(p):
+    p.mkdir(exist_ok=True)
+    if WIN:
+        os.startfile(p)
+
+
+def desktop_symbol():
+    if not WIN:
+        raise kern.Abbruch("Nur unter Windows möglich.")
+    q = lambda t: "'" + str(t).replace("'", "''") + "'"
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    starter = chr(34) + str(ORDNER / "OrbitPostcard.pyw") + chr(34)
+    bild = next((p for p in SDRCONNECT if p.exists()), pyw)
+    skript = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
+              "[IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'OrbitPostcard.lnk'));"
+              f"$s.TargetPath={q(pyw)};$s.Arguments={q(starter)};"
+              f"$s.WorkingDirectory={q(ORDNER)};$s.IconLocation={q(str(bild) + ',0')};$s.Save()")
+    e = subprocess.run(["powershell", "-NoProfile", "-Command", skript], capture_output=True, text=True,
+                       errors="replace", creationflags=STILL, timeout=30)
+    if e.returncode or e.stderr.strip():
+        raise kern.Abbruch("Symbol konnte nicht angelegt werden: " + e.stderr.strip()[:200])
+    setze(status="Symbol «OrbitPostcard» liegt auf dem Desktop")
+
+
+# ------------------------------------------------------------------ Fenster
+def stand():
+    with sperre:
+        z = dict(Z)
+        z["verlauf"] = list(verlauf)[-360:]
+        z["fluege"] = [{"auf": ms(a), "hoch": ms(h[0]), "max": round(float(h[1])), "ab": ms(b), "modus": modus(ms(h[0]))} for a, h, b in fluege]
+    z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
+    z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
+    z["version"] = VERSION
+    z["iss"], z["strom"] = iss_jetzt(), strom()
+    if not sstv:
+        sstv[:] = zeitraum_laden()
+    z["sstv"] = list(sstv)
+    r = kern.rauschsperre
+    z["sperre"] = {"an": r.an, "schwelle": r.schwelle, "zu": r.zu}
+    with sperre:
+        z["wf"] = list(wf_zeilen)[-4:]
+    return z
+
+
+frisch = {}                  # eben gewählte Werte: Feld -> (Wert, gültig bis)
+direkt_sperre = threading.Lock()
+
+
+def wuenschen(neu):
+    """Merkt sich Empfänger-Einstellungen dauerhaft und stellt sie sofort ein."""
+    kern.wunsch.update(neu)
+    try:
+        WUENSCHE.write_text(json.dumps(kern.wunsch), encoding="utf-8")
+    except OSError as e:
+        print("Einstellungen:", e)
+    # sofort anzeigen, und verspätete Antworten von SDRconnect kurz ignorieren
+    anzeige = {}
+    for k, v in neu.items():
+        feld, wert = {"audio_mute": ("stumm", v == "true"), "audio_volume_percent": ("laut", sdr_zu_laut(int(v) if v.isdigit() else None)),
+                      "lna_state": ("lna", v), "active_antenna": ("antenne", v)}[k]
+        anzeige[feld] = int(wert) if feld in ("laut", "lna") else wert
+    with sperre:
+        frisch.update({f: (w, time.monotonic() + 3) for f, w in anzeige.items()})
+        Z["empfaenger"] = {**Z["empfaenger"], **anzeige}
+    if Z["phase"] in ("aufnahme", "test", "empfang"):
+        kern.auftraege.extend(neu.items())          # die laufende Verbindung erledigt es
+    else:
+        threading.Thread(target=direkt_setzen, args=(neu,), daemon=True).start()
+
+
+def direkt_setzen(neu):
+    """Schickt Einstellungen ohne Umweg an SDRconnect, wenn gerade nichts läuft."""
+    with direkt_sperre:
+        try:
+            with ws_verbinden(kern.ADRESSE, open_timeout=3, max_size=None) as ws:
+                for k, v in neu.items():
+                    ws.send(json.dumps({"event_type": "set_property", "property": k, "device": "primary", "value": v}))
+                time.sleep(0.1)
+        except Exception as e:
+            print("Direkt setzen:", repr(e))
+            kern.auftraege.extend(neu.items())      # später nachholen
+            weck.set()
+
+
+film_sperre = threading.Lock()
+
+
+def filme_ordnen(nur=None):
+    """Macht fertige Filme spulbar, auch solche, bei denen das Fenster vorher geschlossen wurde."""
+    with film_sperre:
+        fertig = set()
+        try:
+            fertig = set(json.loads(FILM_LISTE.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        for f in sorted(FILME.glob("ISS_Film_*.webm")):
+            try:
+                if f.name in fertig or (f.name != nur if nur else time.time() - f.stat().st_mtime < 60):
+                    continue
+                t0 = time.monotonic()
+                if film_index.spulbar_machen(f):
+                    print(f"Film spulbar gemacht: {f.name} in {time.monotonic() - t0:.0f} s")
+                fertig.add(f.name)
+                FILM_LISTE.write_text(json.dumps(sorted(fertig)), encoding="utf-8")
+            except Exception as e:                 # zum Beispiel noch in einem Abspielprogramm offen
+                print("Film:", f.name, repr(e))
+
+
+def befehl(name, d):
+    if name == "aufnahme":
+        starten("aufnahme", flug_finden(int(d["auf"])))
+    elif name in ("test", "vorfuehrung", "antennentest"):
+        starten(name)
+    elif name == "empfang":
+        mhz = float(str(d.get("mhz") or kern.FREQUENZ_HZ / 1e6).replace(",", "."))
+        if not 1 <= mhz <= 2000:
+            raise kern.Abbruch("Bitte eine Frequenz zwischen 1 und 2000 MHz eingeben.")
+        if Z["phase"] == "empfang" and abs(Z["frequenz"] - mhz) < 1e-4:
+            return                                 # läuft schon, nichts neu starten
+        starten("empfang", mhz)
+    elif name == "antenne":
+        if d["wert"] not in Z["empfaenger"].get("antennen", []):
+            raise kern.Abbruch("Diesen Antenneneingang gibt es nicht.")
+        wuenschen({"active_antenna": d["wert"]})
+    elif name == "bildspeichern":
+        if not live_png or not Z["livebild"]:
+            raise kern.Abbruch("Es gibt noch kein Live-Bild zum Speichern.")
+        stamm = f"Live_{dt.datetime.now():%Y-%m-%d_%H%M%S}"
+        (BILDER / f"{stamm}.png").write_bytes(live_png)
+        (BILDER / f"{stamm}.json").write_text(json.dumps(
+            {"zeit_ms": round(time.time() * 1000), "locator": kern.LOCATOR, "quelle": "Live-Bild"}), encoding="utf-8")
+        setze(status=f"Live-Bild gespeichert: {stamm}.png")
+    elif name == "ton":
+        neu = {}
+        if "stumm" in d:
+            neu["audio_mute"] = "true" if d["stumm"] else "false"
+        if "laut" in d:
+            neu["audio_volume_percent"] = str(laut_zu_sdr(int(d["laut"])))
+        wuenschen(neu)
+    elif name == "sperre":
+        r = kern.rauschsperre
+        if "an" in d:
+            r.an = bool(d["an"])
+        if "schwelle" in d:
+            r.schwelle = max(2.0, min(20.0, float(d["schwelle"])))
+        kern.wunsch.setdefault("audio_mute", "false")
+        SPERRE_DATEI.write_text(json.dumps({"an": r.an, "schwelle": r.schwelle}), encoding="utf-8")
+    elif name == "filmfertig":
+        threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
+    elif name == "lna":
+        e = Z["empfaenger"]
+        wuenschen({"lna_state": str(max(e["min"], min(e["max"], int(d["wert"]))))})
+    elif name == "stopp":
+        stopp.set()
+    elif name == "standort":
+        if Z["phase"] != "bereit":
+            raise kern.Abbruch("Während einer Aufnahme kann der Standort nicht geändert werden.")
+        kern.standort_setzen(str(d["locator"]))
+        kern.STANDORT_DATEI.write_text(kern.LOCATOR, encoding="ascii")
+        fluege_rechnen()
+    elif name == "zeitraum":
+        von, bis = int(d["von"]), int(d["bis"])
+        if not von < bis:
+            raise kern.Abbruch("Das Ende muss nach dem Beginn liegen.")
+        utc = [dt.datetime.fromtimestamp(x / 1000, dt.timezone.utc).isoformat() for x in (von, bis)]
+        ZEITRAUM.write_text(json.dumps({"von": utc[0], "bis": utc[1]}), encoding="utf-8")
+        sstv[:] = [von, bis]
+    elif name == "bahndaten":
+        kern.bahndaten_laden()
+        fluege_rechnen()
+    elif name == "sdrconnect":
+        sdr_starten()
+    elif name == "websocket":
+        if Z["phase"] not in ("bereit", "wartet") or neustart.is_set():
+            raise kern.Abbruch("Das geht gerade nicht, es läuft noch etwas.")
+        neustart.set()
+        threading.Thread(target=sdr_neu_mit_websocket, daemon=True).start()
+    elif name == "piep":
+        setze(piep=bool(d["an"]))
+        piep(900, 200, 2)
+    elif name == "dekodieren":
+        if Z["dekodiert"]:
+            raise kern.Abbruch("Es wird schon dekodiert.")
+        threading.Thread(target=dekodieren, args=(sicher(kern.AUFNAHMEN, str(d["datei"])),), daemon=True).start()
+    elif name == "ordner":
+        ordner_oeffnen({"bilder": BILDER, "filme": FILME}.get(d.get("was"), kern.AUFNAHMEN))
+    elif name == "beenden":
+        if Z["phase"] != "bereit":
+            raise kern.Abbruch("Es läuft noch eine Aufnahme. Bitte zuerst stoppen.")
+        threading.Timer(0.5, lambda: os._exit(0)).start()
+    elif name == "symbol":
+        desktop_symbol()
+    elif name == "angaben":
+        ANGABEN.write_text(json.dumps({k: str(d.get(k, ""))[:200] for k in ("name", "rufzeichen", "email", "antenne", "region")}),
+                           encoding="utf-8")
+    else:
+        raise kern.Abbruch("Unbekannter Befehl.")
+
+
+class Seite(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def antwort(self, daten, art="application/json", code=200):
+        if not isinstance(daten, bytes):
+            daten = json.dumps(daten).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", art)
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def erlaubt(self):
+        # nur dieses Fenster darf zugreifen, keine fremden Webseiten
+        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def leitung(self):
+        """Bleibt offen, solange das Fenster offen ist. So merkt das Programm das Schliessen."""
+        global leitungen, fenster_zu
+        self.close_connection = True
+        with sperre:
+            leitungen += 1
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while True:
+                self.wfile.write(b": da\n\n")
+                self.wfile.flush()
+                time.sleep(1)
+        except OSError:
+            pass
+        finally:
+            with sperre:
+                leitungen -= 1
+                fenster_zu = time.time()
+
+    def do_GET(self):
+        global letzter_abruf
+        if not self.erlaubt():
+            return self.antwort({"fehler": "verboten"}, code=403)
+        letzter_abruf = time.time()
+        u = urlparse(self.path)
+        try:
+            if u.path == "/api/wasserfall":
+                with sperre:
+                    alle = list(wf_zeilen)
+                self.antwort(alle)
+            elif u.path == "/":
+                self.antwort((ORDNER / "fenster.html").read_bytes(), "text/html; charset=utf-8")
+            elif u.path == "/api/stand":
+                self.antwort(stand())
+            elif u.path == "/api/leitung":
+                self.leitung()
+            elif u.path == "/api/bahn":
+                self.antwort(bahnpunkte(flug_finden(int(parse_qs(u.query)["auf"][0]))))
+            elif u.path == "/api/listen":
+                self.antwort({"bilder": bilder_liste(), "aufnahmen": aufnahmen_liste(), "angaben": angaben()})
+            elif u.path == "/sprache.js":
+                self.antwort((ORDNER / "sprache.js").read_bytes(), "text/javascript; charset=utf-8")
+            elif u.path == "/live.png" and live_png:
+                self.antwort(live_png, "image/png")
+            elif u.path.startswith("/bild/"):
+                self.antwort(sicher(BILDER, unquote(u.path[6:])).read_bytes(), "image/png")
+            else:
+                self.antwort({"fehler": "nicht gefunden"}, code=404)
+        except (ConnectionError, BrokenPipeError):
+            pass
+        except Exception as e:
+            self.antwort({"fehler": str(e)}, code=400)
+
+    def do_POST(self):
+        laenge = int(self.headers.get("Content-Length") or 0)
+        if not self.erlaubt() or self.headers.get("X-ISS") != "1" or laenge > 400_000_000:
+            self.close_connection = True
+            return self.antwort({"fehler": "verboten"}, code=403)
+        u = urlparse(self.path)
+        roh = self.rfile.read(laenge)
+        try:
+            if u.path == "/api/film":
+                name = parse_qs(u.query)["name"][0]
+                if not re.fullmatch(r"ISS_Film_[\d_\-]+\.webm", name):
+                    raise kern.Abbruch("Ungültiger Filmname.")
+                FILME.mkdir(exist_ok=True)
+                with open(FILME / name, "ab") as f:
+                    f.write(roh)
+            elif u.path == "/api/hochladen":
+                name = re.sub(r"[^\w.\-]", "_", unquote(parse_qs(u.query)["name"][0]))[-80:]
+                if not name.lower().endswith(".wav"):
+                    raise kern.Abbruch("Bitte eine WAV-Datei wählen.")
+                ziel = kern.AUFNAHMEN / name
+                if ziel.exists():
+                    ziel = kern.AUFNAHMEN / f"{ziel.stem}_{int(time.time())}.wav"
+                kern.AUFNAHMEN.mkdir(exist_ok=True)
+                ziel.write_bytes(roh)
+                befehl("dekodieren", {"datei": ziel.name})
+            else:
+                befehl(u.path.removeprefix("/api/"), json.loads(roh or b"{}"))
+            self.antwort({"ok": True})
+        except Exception as e:
+            if not isinstance(e, kern.Abbruch):
+                traceback.print_exc()
+            self.antwort({"fehler": str(e)}, code=400)
+
+
+def offenes_fenster_zeigen():
+    """Holt ein schon offenes ISS-Fenster nach vorne. False, wenn es keines gibt."""
+    if not WIN:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u, gefunden = ctypes.windll.user32, []
+
+    def jedes(h, _):
+        t = ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(wintypes.HWND(h), t, 200)
+        if u.IsWindowVisible(wintypes.HWND(h)) and re.match(r"OrbitPostcard$", t.value):
+            gefunden.append(h)
+        return True
+    u.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(jedes), 0)
+    if not gefunden:
+        return False
+    u.ShowWindow(wintypes.HWND(gefunden[0]), 3)
+    u.SetForegroundWindow(wintypes.HWND(gefunden[0]))
+    for h in gefunden[1:]:                         # überzählige ISS-Fenster schliessen
+        u.PostMessageW(wintypes.HWND(h), 0x0010, 0, 0)
+    return True
+
+
+def fenster_oeffnen():
+    adresse = f"http://127.0.0.1:{PORT}/"
+    if os.environ.get("ISS_OHNE_FENSTER"):
+        return
+    try:
+        if offenes_fenster_zeigen():
+            return
+    except Exception as e:
+        print("Fenster:", repr(e))
+    if WIN:
+        pf = [os.environ.get(k, "") for k in ("ProgramFiles", "LOCALAPPDATA", "ProgramFiles(x86)")]
+        for teil in (r"BraveSoftware\Brave-Browser\Application\brave.exe", r"Microsoft\Edge\Application\msedge.exe",
+                     r"Google\Chrome\Application\chrome.exe"):
+            for p in pf:
+                if p and (exe := Path(p) / teil).exists():
+                    subprocess.Popen([str(exe), f"--app={adresse}", "--start-maximized"])
+                    fenster_stellen(r"OrbitPostcard$", 3, 1)      # Taskleiste bleibt sichtbar
+                    return
+    webbrowser.open(adresse)
+
+
+def main():
+    ThreadingHTTPServer.allow_reuse_address = not WIN
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Seite)
+    except OSError:                                # läuft schon
+        server = None
+        basis = f"http://127.0.0.1:{PORT}/api/"
+        try:
+            alt = json.load(urllib.request.urlopen(basis + "stand", timeout=3))
+            if alt.get("version") != VERSION and alt["phase"] == "empfang":      # nur Empfangstest: beenden
+                urllib.request.urlopen(urllib.request.Request(basis + "stopp", b"{}", {"X-ISS": "1"}), timeout=3)
+                time.sleep(3)
+                alt = json.load(urllib.request.urlopen(basis + "stand", timeout=3))
+            if alt.get("version") != VERSION and alt["phase"] == "bereit":
+                urllib.request.urlopen(urllib.request.Request(basis + "beenden", b"{}", {"X-ISS": "1"}), timeout=3)
+                time.sleep(2)
+                server = ThreadingHTTPServer(("127.0.0.1", PORT), Seite)
+        except Exception as e:
+            print("Laufendes Programm:", e)
+        if server is None:                         # gleiche Version: nur das Fenster zeigen
+            fenster_oeffnen()
+            return
+    try:
+        kern.wunsch.update({k: str(v) for k, v in json.loads(WUENSCHE.read_text(encoding="utf-8")).items()
+                            if k in ("lna_state", "active_antenna", "audio_mute", "audio_volume_percent")})
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        r = json.loads(SPERRE_DATEI.read_text(encoding="utf-8"))
+        kern.rauschsperre.an, kern.rauschsperre.schwelle = bool(r["an"]), max(2.0, min(20.0, float(r["schwelle"])))
+        kern.wunsch.setdefault("audio_mute", "false")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    # Tonregler sofort bedienbar machen, auch bevor SDRconnect antwortet
+    try:
+        laut = sdr_zu_laut(int(kern.wunsch.get("audio_volume_percent", 25)))
+        if "audio_volume_percent" in kern.wunsch:       # zu grosse Werte aus alten Versionen
+            kern.wunsch["audio_volume_percent"] = str(laut_zu_sdr(laut))
+    except ValueError:
+        laut = 50
+    kern.auftraege.extend((k, v) for k, v in kern.wunsch.items() if k.startswith("audio_"))
+    setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
+                      "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
+    if not kern.STANDORT_DATEI.exists():
+        setze(warnung="Bitte zuerst unter «Einstellungen» deinen Standort (Locator) eingeben, sonst stimmen die Überflüge nicht.")
+    BILDER.mkdir(exist_ok=True)
+    kern.AUFNAHMEN.mkdir(exist_ok=True)
+
+    def anfang():
+        try:
+            sdr_starten()
+        except Exception as e:
+            print("SDRconnect:", e)
+        try:                                       # CelesTrak sperrt, wer zu oft lädt
+            alt = time.time() - kern.TLE_DATEI.stat().st_mtime if kern.TLE_DATEI.exists() else 1e9
+            if alt > 6 * 3600:
+                kern.bahndaten_laden()
+        except Exception as e:
+            print(e)
+        fluege_rechnen()
+        waechter()
+    threading.Thread(target=anfang, daemon=True).start()
+    threading.Thread(target=schluss_waechter, daemon=True).start()
+    threading.Thread(target=filme_ordnen, daemon=True).start()
+    fenster_oeffnen()
+    print(f"OrbitPostcard {VERSION} läuft auf Port", PORT)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,112 @@
+OrbitPostcard - Versionen
+
+Die Nummer steht oben im Fenster und im Dateinamen.
+Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
+
+0.12.0   31.12.2026
+  - Neuer Name: OrbitPostcard (vorher ISS-Programm)
+  - Oberflaeche Deutsch und Englisch, oben rechts umschaltbar (sprache.js)
+  - Hinweis beim ersten Start, wenn noch kein Standort eingegeben ist
+
+0.11.3   31.12.2026
+  - APRS der ISS neu auf 437,825 MHz statt 145,825 MHz (Stand ariss.org vom 22.12.2026)
+  - Pakete der ISS und von 144,800 MHz sind getrennt: Dateien APRS-ISS_Datum und APRS-144.800_Datum,
+    auch die Liste im Fenster zeigt nur noch die Pakete der eingestellten Frequenz
+  - Rauschsperre fuer den Lautsprecher (Einstellungen oder Taste Q), nie bei SSTV-Bildern
+  - Filme lassen sich vor- und zurueckspulen, aeltere werden beim Start nachgebessert
+  - Tempo der ISS auf 1 km/h genau
+  - Vorausgewaehlt ist immer der naechste Ueberflug, nicht mehr der hoechste
+
+0.11.2   31.12.2026
+  - APRS-Karte zeigt immer alle Rufzeichen, bei Platzmangel mit Linie zum Punkt
+  - Karte beginnt mit den Stationen bis 60 km, "Alle" zeigt auch die fernen
+  - Bei APRS-Ueberfluegen steht unten rechts die Paketliste statt des Live-Bilds
+  - Bei jedem Paket steht auch das Relais, das es ausgesendet hat
+
+0.11.1   31.12.2026
+  - Bei der APRS-Karte sind Livestream, Hoehe, Tempo und Entfernung ausgeblendet, die Karte ist groesser
+
+0.11.0   31.12.2026
+  - Karte mit den gehoerten APRS-Stationen, links oben umschaltbar
+  - Knoepfe im Empfangsfeld auf einer Zeile
+  - Akku-Warnung erst ab 20 %
+
+0.10.8   31.12.2026
+  - Doppelklick in der Liste startet nichts mehr, eingeschaltet wird nur mit dem gelben Knopf
+
+0.10.7   31.12.2026
+  - Nochmals auf "APRS 144.800" klicken startet den Empfang nicht mehr neu, die Liste bleibt stehen
+  - Weitergeleitete APRS-Pakete zeigen die eigentliche Station, mit Entfernung und Richtung
+
+0.10.6   31.12.2026
+  - Leertaste schaltet die Aufnahme nicht mehr, damit nichts aus Versehen stoppt
+  - Doppelklick auf einen Ueberflug schaltet die automatische Aufnahme ein
+  - Signal gruen, Rauschabstand blau, beide auch in der Kurve
+  - Ohne Internet steht beim Livestream "Kein Internet"
+  - APRS-Pakete zusaetzlich als Tabelle (CSV fuer Excel)
+
+0.10.5   31.12.2026
+  - Bahndaten werden beim Start nur geladen, wenn sie aelter als 6 Stunden sind
+
+0.10.4   30.12.2026
+  - APRS laeuft jetzt ueber eigene, schmalere Empfaenger direkt am Rohsignal
+
+0.10.3   30.12.2026
+  - Schmalerer Empfangsfilter fuer APRS, damit auch schwache Pakete dekodiert werden
+
+0.10.2   30.12.2026
+  - Ton war seit 0.9.6 uebersteuert: Der Begrenzer in SDRconnect muss an sein, jetzt richtig
+  - Livestream zeigt den echten NASA-Kanal
+  - Ton der letzten APRS-Sitzung wird zum Nachpruefen behalten
+
+0.10.0   30.12.2026
+  - APRS-Pakete werden dekodiert und unten rechts angezeigt, dazu Textdatei im Ordner Aufnahmen
+  - Modus richtet sich nach dem Ueberflug: gruen = SSTV-Bilder (Vorrang), gelb = APRS auf 145,825 MHz
+  - Dekoder mit dem unabhaengigen Programm Dire Wolf geprueft
+
+0.9.6   30.12.2026
+  - Antenneneingang mit Knopf oder Taste A umschalten, auch waehrend der Aufnahme
+  - Knopf "APRS 144.800" zum Abhoeren und Pruefen der Antenne
+  - Neuer Test "Antenneneingaenge pruefen"
+  - Wasserfall rund um die Sendefrequenz
+  - Hoehe, Tempo und Entfernung der ISS unten links in der Himmelskarte
+  - NASA-Livestream der ISS neben den Bahnangaben, abschaltbar
+  - Ueberfluege mit angekuendigten SSTV-Bildern tragen ein Symbol, Zeitraum einstellbar
+  - Warnung, wenn der Laptop auf Akku laeuft
+  - Zweiter, unabhaengiger Weg: Das Rohsignal wird selbst demoduliert und nochmals dekodiert
+  - Kommen 6 s lang keine Daten, verbindet sich das Programm neu
+  - Bei Uebersteuerung geht die Verstaerkung von selbst eine Stufe zurueck
+  - Tonfilter, Limiter und Deemphasis von SDRconnect werden fuer SSTV ausgeschaltet
+  - Testbild stammt jetzt vom unabhaengigen Programm PySSTV; Dekoder mit fremden Aufnahmen geprueft
+  - Eine neue Version loest die alte auch waehrend eines Empfangstests ab
+
+0.9.5   30.12.2026
+  - Lautstaerke: 100 % ist jetzt wirklich SDRconnects Maximum. Bisher ging ab 50 % nichts mehr,
+    weil SDRconnect groessere Werte ignoriert
+
+0.9.4   30.12.2026
+  - Lautstaerke und Stumm gehen sofort nach dem Start, nicht erst mit SDRconnect
+
+0.9.3   30.12.2026
+  - Roter Hinweis erscheint nicht mehr kurz beim Start von SDRconnect
+
+0.9.2   30.12.2026
+  - Schaltet den WebSocket Server in SDRconnect beim Start selbst ein
+  - Roter Hinweis mit Loesung, wenn SDRconnect nicht verbunden ist oder fehlt
+
+0.9.1   30.12.2026
+  - Stumm schalten und Lautstaerke reagieren sofort
+  - Pfeiltasten rechts und links fuer lauter und leiser, heben Stumm auf
+
+0.9.0   30.12.2026
+  Erste nummerierte Version.
+  - Ueberfluege, Himmelskarte und Countdown mit Piepton
+  - Automatische Aufnahme (Ton mit Doppler-Korrektur und Rohsignal)
+  - Live-Dekodierung und Dekodierung nach der Aufnahme, Modus Robot 36
+  - Empfangstest, Antenneneingang, Verstaerkung, Lautstaerke
+  - Einreich-Hilfe fuer ARISS, Film vom Fenster, Tasten, Anleitung
+  - Startet und schliesst SDRconnect selbst
+
+Geplant
+  1.0.0   nach dem ersten echten ISS-Bild
+  Danach: Umschaltung Deutsch/Englisch, Veroeffentlichung auf GitHub

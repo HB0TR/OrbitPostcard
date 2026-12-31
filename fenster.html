@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OrbitPostcard</title>
+<style>
+:root{--bg:#0b1020;--flaeche:#141c36;--rand:#36446f;--text:#e8ecf6;--matt:#a9b4d0;--gelb:#ffd166;--rot:#ff5d5d;--gruen:#4cd4a0}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.45 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--rand)}
+header h1{font-size:19px;margin:0}#version{font-size:14px;font-weight:400;color:var(--matt);margin-left:4px}
+nav{display:flex;gap:4px}nav button{border-radius:8px 8px 0 0;border-bottom:3px solid transparent;background:none;border-color:transparent}
+nav button[aria-selected=true]{border-bottom-color:var(--gelb);font-weight:600}
+.lampe{display:inline-block;width:11px;height:11px;border-radius:50%;background:#7b86a6;margin-right:7px}
+#sdr{margin-left:auto;display:flex;align-items:center;gap:10px}
+main{flex:1;min-height:0;overflow:auto;padding:14px 18px}
+#t1{display:grid;grid-template-columns:minmax(330px,1.25fr) minmax(290px,1fr) minmax(290px,1fr);gap:14px;height:100%;min-height:0}#t1>*{min-height:0;min-width:0}
+.fuell{flex:1;min-height:0;display:flex;flex-direction:column}#t1.ohnekarte{grid-template-columns:1fr 1.4fr}#t1.ohnekarte .karte{display:none}.karte{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}.karte svg#k{flex:1;min-height:0}.reihe.knoepfe{flex-wrap:nowrap;gap:6px}.knoepfe button{flex:1 1 auto;white-space:nowrap;padding:8px 6px;font-size:clamp(12px,1.05vw,16px)}.karte{position:relative}#wahlk{position:absolute;left:12px;top:12px;display:flex;z-index:3}#wahlk button{padding:5px 10px;font-size:14px;border-radius:0}#wahlk button:first-child{border-radius:8px 0 0 8px}#wahlk button:last-child{border-radius:0 8px 8px 0;border-left:0}#wahlk button[aria-pressed=true]{background:var(--gelb);color:#1b1500;border-color:var(--gelb)}
+#land{position:relative;flex:1;align-self:stretch;min-height:0;overflow:hidden;border-radius:8px;background:#0e152b;cursor:grab;touch-action:none}#kacheln{position:absolute;inset:0;filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.85)}#kacheln img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none}#stat{position:absolute;inset:0;width:100%;height:100%}#stat g{cursor:pointer}#lknopf{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:2}#lknopf button{padding:6px 11px}#linfo{position:absolute;left:0;right:0;bottom:0;margin:0;padding:8px 10px 8px;background:#0b1020e6;font-size:14px;line-height:1.35;overflow-wrap:anywhere}#linfo b{color:var(--gelb)}#linfo a{color:#c9d2ea;font-size:11px;float:right;margin-left:10px}#issbox{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;align-self:stretch;font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums;margin-top:6px}#issbox b{font-size:17px}#issbox p{margin:0;white-space:nowrap}#issbox p span{color:var(--matt)}#strom{position:relative;height:clamp(84px,15vh,150px);aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#050a18;flex:none;display:flex;align-items:center;justify-content:center}#strom iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}#strom svg{width:92px;height:55px}#strom i{position:absolute;left:6px;top:6px;font-size:11px;line-height:1;font-weight:700;font-style:normal;background:#b3202c;color:#fff;border-radius:4px;padding:3px 6px;z-index:1}#pakete{overflow-wrap:anywhere;flex:1;min-height:0;overflow:auto;font-size:14px;line-height:1.35}#pakete div{padding:5px 0;border-top:1px solid var(--rand)}#pakete b{color:var(--gelb)}#pakete span{color:var(--matt)}#strom em{position:absolute;left:0;right:0;bottom:0;padding:5px;text-align:center;font-style:normal;font-size:14px;background:#5b3a00;color:#ffe2a8}.sstv{width:20px;height:16px;vertical-align:-3px;margin-left:8px}
+#wf{width:100%;height:clamp(44px,10vh,100px);display:block;background:#050a18;border-radius:6px;margin-top:4px}#wfx{display:flex;justify-content:space-between;font-size:12px;color:var(--matt)}
+#t3{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;align-items:start}.feld2{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}select{font:inherit;color:var(--text);background:#0e152b;border:1px solid #4a5a8a;border-radius:8px;padding:8px}
+.k{background:var(--flaeche);border:1px solid var(--rand);border-radius:12px;padding:14px}
+.k h2{font-size:14px;color:var(--matt);font-weight:600;margin:0 0 8px}
+.spalte{display:flex;flex-direction:column;gap:12px;min-height:0}
+svg#k{width:100%;height:100%;display:block}text{fill:var(--text);font-family:inherit}
+button{font:inherit;color:var(--text);background:#222c4a;border:1px solid #4a5a8a;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){background:#2d3a62}button:disabled{opacity:.45;cursor:default}
+button.haupt{background:var(--gelb);border-color:var(--gelb);color:#1b1500;font-weight:700;font-size:18px;width:100%;padding:12px}
+button.haupt:hover:not(:disabled){background:#ffdf8f}button.stopp{background:#8f2530;border-color:#c9414e;font-weight:700;font-size:18px;width:100%;padding:12px}button.stopp:hover:not(:disabled){background:#a92c39}
+:focus-visible{outline:3px solid var(--gelb);outline-offset:1px}
+input[type=text],input[type=email],input[type=datetime-local],textarea{color-scheme:dark;min-width:0;font:inherit;color:var(--text);background:#0e152b;border:1px solid #4a5a8a;border-radius:8px;padding:8px 10px;width:100%}
+.reihe{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.reihe input[type=text]{flex:1;width:90px;text-transform:uppercase}
+#fluege{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0}
+#fluege button{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:12px;text-align:left;border-radius:6px;background:none;border-color:transparent;padding:6px 10px;font-variant-numeric:tabular-nums}
+#fluege button[aria-pressed=true]{background:#2d3a62;border-color:var(--gelb)}
+#wort{font-size:15px;color:var(--gelb);margin:0}#cd{font-size:clamp(34px,6.4vh,52px);line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;margin:0 0 4px}
+#wohin{font-size:25px;font-weight:700;margin:0;line-height:1.2}#hoehe{font-size:19px;margin:0}
+.matt{color:var(--matt);font-size:14px;margin:6px 0 0}
+#mhz{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;margin:0;line-height:1.15}
+#balken{height:20px;background:#0e152b;border:1px solid var(--rand);border-radius:6px;overflow:hidden;margin:8px 0 2px}#balken i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f8f6d,var(--gruen) 60%,var(--gelb));background-size:320px 100%;transition:width .3s}
+#kurve{width:100%;height:clamp(34px,7vh,72px);display:block}
+#livebox{flex:1;min-height:0;background:#0e152b;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center;color:var(--matt)}
+#livebox img{width:100%;height:100%;object-fit:contain}
+#hinweis{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;background:#3a1620;border-bottom:1px solid #8f2530;padding:12px 18px}#hinweis h2{margin:0 0 4px;font-size:18px}#hinweis p{margin:4px 0}#hinweis ol{margin:4px 0;padding-left:24px}#meldung{padding:10px 18px;background:#5b3a00;color:#ffe2a8;display:flex;gap:12px;align-items:center}#meldung[hidden]{display:none}
+#bilder{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin:14px 0}
+#bilder .k{padding:10px}#bilder img{width:100%;aspect-ratio:4/3;border-radius:6px;display:block}
+table{border-collapse:collapse;width:100%}td{padding:5px 8px 5px 0;border-top:1px solid var(--rand)}td:last-child{text-align:right}
+dialog{background:var(--flaeche);color:var(--text);border:1px solid var(--rand);border-radius:14px;padding:20px;width:min(780px,94vw);max-height:92vh}dialog::backdrop{background:#000a}
+.feld{display:grid;grid-template-columns:150px 1fr auto;gap:8px;align-items:center;margin:7px 0}label{color:var(--matt)}
+[hidden]{display:none!important}.hilfe{max-width:880px;font-size:17px}.hilfe h2{font-size:18px;color:var(--gelb);margin:18px 0 6px}.hilfe h2:first-child{margin-top:0}.hilfe li{margin:5px 0}.hilfe ol,.hilfe ul{margin:0;padding-left:26px}dt{font-weight:600;margin-top:8px}dd{margin:0;color:var(--matt)}*{scrollbar-color:#4a5a8a transparent;scrollbar-width:thin}
+@media(max-width:940px),(max-height:560px){#t1{height:auto;grid-template-columns:1fr 1fr}#t1>:first-child{grid-column:1/-1;height:60vh}#fluege{max-height:240px}#livebox{min-height:240px}}
+@media(max-width:640px){#t1{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><h1>OrbitPostcard <span id="version" title="Programmversion"></span></h1>
+<nav role="tablist"><button role="tab" id="n1" aria-selected="true">Aufnahme</button><button role="tab" id="n2" aria-selected="false">Bilder</button><button role="tab" id="n3" aria-selected="false">Einstellungen</button><button role="tab" id="n4" aria-selected="false">Anleitung</button></nav>
+<div id="sdr"><span class="reihe" role="group" aria-label="Sprache / Language" translate="no"><button id="sprk" title="Sprache wechseln / Switch language" style="min-width:44px"></button></span><span class="reihe" role="group" aria-label="Lautstärke"><button id="leiser" aria-label="Leiser" title="Leiser">−</button><button id="stumm" aria-pressed="false" aria-label="Stumm schalten" title="Stumm schalten"><svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path id="wellen" d="M14 7q2 3 0 6M17 4q4 6 0 12"/><path id="kreuz" d="M14 7l6 6M20 7l-6 6" hidden/></svg></button><button id="lauter" aria-label="Lauter" title="Lauter">+</button><span id="lautt" style="min-width:52px;color:var(--matt)"></span></span><span><i class="lampe" id="lampe"></i><span id="sdrtext">SDRconnect wird geprüft</span></span><button id="sdrstart" hidden>SDRconnect starten</button></div></header>
+<div id="meldung" role="alert" hidden><span id="mtext"></span><button id="mzu">Schliessen</button></div>
+<section id="hinweis" role="alert" hidden><div><h2 id="ht"></h2><div id="hx"></div></div><div class="reihe" id="hk"></div></section>
+<main>
+<section id="t1">
+ <div class="k karte"><svg id="k" viewBox="-262 -262 524 524" role="img" aria-label="Himmelskarte mit ISS-Bahn"></svg>
+  <div id="land" hidden><div id="kacheln"></div><svg id="stat" role="img" aria-label="Karte der gehörten APRS-Stationen"></svg><div id="lknopf"><button id="lplus" aria-label="Näher">+</button><button id="lminus" aria-label="Weiter weg">−</button><button id="lnah" title="Stationen bis 60 km zeigen">Nah</button><button id="lalle" title="Alle Stationen zeigen">Alle</button></div><p id="linfo"></p></div>
+  <div id="wahlk" role="group" aria-label="Kartenansicht"><button id="kh" aria-pressed="true">Himmel</button><button id="kl" aria-pressed="false">APRS-Karte</button></div>
+  <div id="issbox" hidden><div id="strom"><svg viewBox="0 0 74 44" aria-hidden="true"><g fill="#d99a2b" stroke="#8a5c10"><path d="M3 2h7v17H3zM13 2h7v17h-7zM3 25h7v17H3zM13 25h7v17h-7zM54 2h7v17h-7zM64 2h7v17h-7zM54 25h7v17h-7zM64 25h7v17h-7z"/></g><path d="M4 22h66" stroke="#c9d2ea" stroke-width="3"/><path d="M31 16h12v12H31zM34 8h6v8h-6zM34 28h6v9h-6z" fill="#e8edff" stroke="#8fa0cc"/></svg></div><p><span>Höhe</span> <b id="ih"></b><br><span>Tempo</span> <b id="iv"></b><br><span>Entfernt</span> <b id="id"></b></p></div></div>
+ <div class="spalte">
+  <div class="k"><p id="wort"></p><p id="cd"></p><p id="wohin"></p><p id="hoehe"></p><p class="matt" id="status"></p></div>
+  <button class="haupt" id="los">Automatische Aufnahme einschalten</button><button class="stopp" id="stopp" hidden>Stoppen</button>
+  <div class="k fuell"><h2>Überflug wählen, Standort <span id="loctext"></span></h2><p class="matt" style="margin:0 0 6px"><svg class="sstv" style="margin-left:0" viewBox="0 0 20 16" role="img" aria-label="Bilder angekündigt"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="#4cd4a0" stroke-width="2"/><circle cx="6.5" cy="5.8" r="1.6" fill="#4cd4a0"/><path d="M3 13l5-5 3 3 2-2 4 4z" fill="#4cd4a0"/></svg> = SSTV-Bilder&nbsp;&nbsp; <svg class="sstv" style="margin-left:0" viewBox="0 0 20 16" role="img" aria-label="APRS-Datenfunk"><circle cx="10" cy="8" r="2.4" fill="#ffd166"/><path d="M6.2 11.8a5.4 5.4 0 010-7.6M13.8 4.2a5.4 5.4 0 010 7.6M3.6 14.4a9 9 0 010-12.8M16.4 1.6a9 9 0 010 12.8" fill="none" stroke="#ffd166" stroke-width="1.8" stroke-linecap="round"/></svg> = APRS-Datenfunk</p><ul id="fluege"></ul></div>
+ </div>
+ <div class="spalte">
+  <div class="k"><h2>Empfang</h2><p id="mhz"></p><p class="matt" id="ablage" style="margin:0"></p><div id="balken"><i></i></div><p id="sig" style="margin:0"></p>
+   <div id="wfbox" hidden><canvas id="wf" role="img" aria-label="Wasserfall: Signal rund um die Sendefrequenz"></canvas><div id="wfx"><span>−15 kHz</span><span>Sendefrequenz</span><span>+15 kHz</span></div></div>
+   <svg id="kurve" viewBox="0 0 300 72" preserveAspectRatio="none" role="img" aria-label="Signalverlauf"></svg>
+   <div class="reihe knoepfe"><button id="hoeren">Empfang testen</button><button id="antw" title="Zum nächsten Antenneneingang wechseln">Antenne</button><button id="aprs" title="Hört die APRS-Frequenz 144,800 MHz ab">APRS 144.800</button></div><p class="matt" id="rec" style="margin:4px 0 0"></p></div>
+  <div class="k fuell"><h2 id="livet">Live-Bild</h2><div id="livebox"><span id="liveleer">Hier entsteht das Bild<br>Zeile für Zeile</span><img id="live" alt="Bild, das gerade empfangen wird" hidden></div><div id="pakete" hidden></div></div>
+ </div>
+</section>
+<section id="t3" hidden>
+  <div class="k"><h2>Empfänger</h2><div class="feld2"><label for="ant">Antenneneingang</label><select id="ant"></select><label for="lna">Verstärkung <span id="lnat"></span></label><input type="range" id="lna" min="0" max="8" step="1"><label for="tf">Testfrequenz MHz</label><input type="text" id="tf" value="437.550" inputmode="decimal"></div>
+   <div class="reihe" style="margin-top:10px"><button id="antp">Antenneneingänge prüfen</button></div><p class="matt" id="antt">Misst alle Eingänge und sagt dir, an welchem die Antenne wirklich hängt. Dauert etwa 40 Sekunden.</p>
+   <p class="matt">Die Testfrequenz gilt nur für «Empfang testen», zum Beispiel ein Relais in deiner Nähe. Für die ISS gehört die Verstärkung ganz nach rechts, ausser oben steht «ÜBERSTEUERT».</p></div>
+  <div class="k"><h2>Standort und Bahndaten</h2><div class="reihe"><input type="text" id="loc" aria-label="Locator" maxlength="8" autocomplete="off"><button id="locok">Übernehmen</button></div>
+   <p class="matt">Bahndaten: <span id="tle"></span></p><div class="reihe" style="margin-top:8px"><button id="tleneu">Bahndaten neu laden</button></div></div>
+  <div class="k"><h2>Rauschsperre</h2><label><input type="checkbox" id="rsan"> Lautsprecher still, solange kein Signal da ist</label><div class="feld2" style="margin-top:8px"><label for="rsw">Schwelle <span id="rst"></span></label><input type="range" id="rsw" min="2" max="20" step="1"></div><p class="matt">Wirkt beim Empfangstest und bei APRS-Überflügen, auch mit der Taste Q. Bei SSTV-Bildern bleibt der Ton immer offen. Das Dekodieren läuft unverändert weiter.</p></div>
+  <div class="k"><h2>SSTV-Zeitraum</h2><div class="feld2"><label for="zv">Beginn</label><input type="datetime-local" id="zv"><label for="zb">Ende</label><input type="datetime-local" id="zb"></div><div class="reihe" style="margin-top:8px"><button id="zok">Übernehmen</button><button id="zar">ARISS-Ankündigung öffnen</button></div><p class="matt">Überflüge in diesem Zeitraum tragen das grüne Bild-Symbol und werden auf 437,550 MHz aufgenommen. Alle anderen tragen das gelbe Funk-Symbol, dort hört das Programm auf 437,825 MHz nach APRS-Paketen. Angaben in deiner Ortszeit. ARISS kann die Zeiten kurzfristig ändern.</p></div>
+  <div class="k"><h2>NASA-Livestream</h2><label><input type="checkbox" id="lsan" checked> Neben der Himmelskarte zeigen</label><div class="reihe" style="margin-top:8px"><input type="text" id="lsurl" aria-label="YouTube-Adresse" style="text-transform:none"><button id="lsok">Übernehmen</button></div><p class="matt">Bleibt das Bild schwarz, ist es über der ISS gerade Nacht oder NASA hat eine neue Adresse. Dann hier den YouTube-Link des neuen Streams einfügen.</p></div>
+  <div class="k"><h2>Film vom Überflug</h2><div class="reihe"><button id="film">Film einschalten</button><button id="ofilm">Filmordner öffnen</button></div><p class="matt" id="filmt"></p></div>
+  <div class="k"><h2>Ausprobieren</h2><div class="reihe"><button id="test">Testaufnahme 40 s</button><button id="demo">Bild-Vorführung</button></div><p class="matt"><b>Testaufnahme:</b> prüft 40 Sekunden lang Empfänger und Aufnahme. Ohne ISS gibt es nur Rauschen und kein Bild.</p><p class="matt"><b>Bild-Vorführung:</b> zeigt, wie ein Bild live entsteht. Es ist ein gezeichnetes Testbild, kein Bild der ISS. Der Ton dazu stammt von einem fremden Programm (PySSTV) und hat das gleiche Format wie bei der ISS: Robot 36.</p></div>
+  <div class="k"><h2>Programm</h2><div class="reihe"><button id="symbol">Symbol auf Desktop anlegen</button><label><input type="checkbox" id="piep" checked> Piepton vor dem Aufgang</label></div><p class="matt">Das Symbol auf dem Desktop startet dieses Programm mit einem Doppelklick. Einmal anlegen genügt.</p></div>
+</section>
+<section id="t4" hidden><div class="k hilfe">
+ <h2>Vor dem Überflug</h2><ol>
+ <li>SDRplay und Antenne anschliessen, dann das Programm starten. SDRconnect öffnet sich von selbst und bleibt minimiert.</li>
+ <li>Oben rechts muss der Punkt grün sein: «SDRconnect verbunden». Den WebSocket Server in SDRconnect schaltet das Programm beim Start selbst ein. Klappt die Verbindung nicht, erscheint oben ein roter Hinweis mit der Lösung.</li>
+ <li>Unter «Einstellungen» auf «Antenneneingänge prüfen» klicken und zu Hause mit Internet die Bahndaten neu laden.</li>
+ <li>Auf «Empfang testen» klicken und schauen, ob ein Pegel erscheint.</li>
+ <li>Der nächste Überflug ist schon ausgewählt. Willst du einen anderen, klicke ihn in der Liste an. Der Stern markiert den höchsten.</li>
+ <li>Das grüne Bild-Symbol heisst: Die ISS sendet SSTV-Bilder auf 437,550 MHz. Das gelbe Funk-Symbol heisst: Das Programm hört auf 437,825 MHz nach APRS-Paketen.</li>
+ <li>Auf «Automatische Aufnahme einschalten» klicken. Ab jetzt läuft alles von selbst. Netzteil anschliessen und den Laptop offen lassen, der Deckel darf nicht zu sein. Den Ruhezustand verhindert das Programm selbst.</li></ol>
+ <h2>Während des Überflugs</h2><ul>
+ <li>60 Sekunden vor dem Aufgang piept es zweimal und die Aufnahme beginnt. Beim Aufgang kommt ein langer Ton.</li>
+ <li>Richte die Antenne nach der Anzeige aus. Auf der Karte ist der rote Punkt die ISS, die Mitte ist senkrecht über dir.</li>
+ <li>Im Wasserfall rechts erscheint die ISS als heller Streifen, der wegen des Dopplers langsam von rechts nach links wandert. Die roten Striche zeigen, wo das Programm gerade empfängt.</li>
+ <li>Bei SSTV sendet die ISS 36 Sekunden und macht dann 2 Minuten Pause. Rechts unten entsteht das Bild Zeile für Zeile.</li>
+ <li>Bei APRS erscheinen rechts unten die Pakete, das neueste zuoberst.</li></ul>
+ <h2>Danach</h2><ul>
+ <li>Schliesst du das Fenster, beendet sich auch SDRconnect. Eine eingeschaltete Aufnahme läuft vorher noch zu Ende.</li>
+ <li>Eine SSTV-Aufnahme endet von selbst und wird nochmals gründlich dekodiert. Dann öffnet sich die Seite «Bilder».</li>
+ <li>APRS-Pakete der ISS stehen im Aufnahmeordner in den Dateien «APRS-ISS» mit dem Datum, einmal als Text und einmal als Tabelle für Excel.</li>
+ <li>«Bei ARISS einreichen» zeigt alle Angaben zum Kopieren und öffnet das Formular. Das Diplom gibt es in der Regel nur bis 72 Stunden nach dem Ende der Aktion.</li></ul>
+ <h2>Tasten</h2><dl><dt>A</dt><dd>Zum nächsten Antenneneingang wechseln, auch während der Aufnahme.</dd><dt>R</dt><dd>Film ein- und ausschalten.</dd><dt>K</dt><dd>Himmelskarte aus- und einblenden, dann wird das Live-Bild grösser.</dd><dt>S</dt><dd>Das aktuelle Live-Bild sofort speichern.</dd><dt>F11</dt><dd>Echter Vollbildmodus ein und aus.</dd><dt>M</dt><dd>Stumm schalten ein und aus.</dd><dt>Q</dt><dd>Rauschsperre ein und aus.</dd><dt>Pfeil nach rechts und nach links</dt><dd>Lauter und leiser. Ist der Ton stumm, geht er dabei wieder an. Auf der Seite «Aufnahme» gehen auch Pfeil nach oben und unten, überall auch + und −.</dd></dl>
+ <h2>Knöpfe</h2><dl>
+ <dt>Lautsprecher, − und +</dt><dd>Regeln, wie laut du den Empfang hörst.</dd>
+ <dt>Rauschsperre</dt><dd>Unter «Einstellungen». Hält den Lautsprecher still, bis ein Signal kommt, dann steht oben «Sperre» statt der Lautstärke. Wirkt beim Empfangstest und bei APRS, nie bei SSTV-Bildern. Aufs Dekodieren hat sie keinen Einfluss. Bleibt sie bei schwachen Signalen zu, stelle die Schwelle tiefer.</dd>
+ <dt>Empfang testen</dt><dd>Zeigt den Pegel laufend an und speichert nichts. Eine Aufnahme beendet den Test von selbst.</dd>
+ <dt>Antenne A</dt><dd>Zeigt den benutzten Eingang. Ein Klick wechselt zum nächsten.</dd>
+ <dt>Himmel und APRS-Karte</dt><dd>Links oben umschalten. Beim Abhören von APRS erscheint die Karte von selbst, beim Überflug die Himmelskarte. Die Karte lässt sich ziehen und mit dem Mausrad vergrössern. Ohne Internet fehlen nur die Kartenbilder.</dd>
+ <dt>APRS 144.800</dt><dd>Hört die europäische APRS-Frequenz ab. Die Pakete erscheinen dekodiert unten rechts und stehen im Aufnahmeordner in den Dateien «APRS-144.800», als Text und für Excel. Pakete der ISS kommen getrennt davon in «APRS-ISS». Gut zum Prüfen der Antenne. Danach mit «Test beenden» schliessen.</dd>
+ <dt>Testaufnahme 40 s</dt><dd>Prüft den ganzen Ablauf. Ohne ISS gibt es kein Bild.</dd>
+ <dt>Bild-Vorführung</dt><dd>Zeigt mit einem Testbild, wie die Live-Dekodierung aussieht.</dd>
+ <dt>Film einschalten</dt><dd>Nimmt dieses Fenster als Video ohne Ton auf, zum Beispiel für YouTube. Der Browser fragt nach der Freigabe. Nach jedem Programmstart neu einschalten. Die Filme liegen als WEBM-Datei im Filmordner und lassen sich kurz nach dem Ende vor- und zurückspulen.</dd>
+ <dt>Andere Tondatei (WAV) dekodieren</dt><dd>Wandelt eine Aufnahme in Bilder um, zum Beispiel vom IC-9700. Nur Modus Robot 36.</dd></dl></div></section>
+<section id="t2" hidden>
+ <div class="reihe"><button id="obilder">Bilderordner öffnen</button><button id="oaufn">Aufnahmeordner öffnen</button><button id="hoch">Andere Tondatei (WAV) dekodieren</button><input type="file" id="datei" accept=".wav" hidden><span id="dek" class="matt" style="margin:0"></span></div>
+ <div id="bilder"></div>
+ <div class="k"><h2>Tonaufnahmen</h2><table id="aufn"></table></div>
+</section></main>
+<dialog id="dlg"><h2 style="margin:0 0 6px">Bei ARISS einreichen</h2>
+<p style="margin:0 0 10px">ARISS bietet keine automatische Übertragung an. Hier ist alles bereit: Öffne das Formular, kopiere die Angaben hinein und wähl das Bild aus dem Bilderordner. Das Diplom beantragst du auf der Seite, die nach dem Hochladen erscheint.</p>
+<div id="felder"></div>
+<div class="reihe" style="margin-top:14px"><button id="ariss" class="haupt" style="width:auto;font-size:16px;padding:9px 16px">ARISS-Formular öffnen</button><button id="dbild">Bilderordner öffnen</button><button id="dzu">Schliessen</button></div></dialog>
+<script src="/sprache.js"></script>
+<script>
+const $=i=>document.getElementById(i),R=200;
+const RI=["Nord","Nord-Nordost","Nordost","Ost-Nordost","Ost","Ost-Südost","Südost","Süd-Südost","Süd","Süd-Südwest","Südwest","West-Südwest","West","West-Nordwest","Nordwest","Nord-Nordwest"];
+let ver=null,neuladen=false,S=null,wahl=null,D=null,P=[],versatz=0,weg="",mhand=null,listen={bilder:[],aufnahmen:[],angaben:{}},altPhase="",altDek=null,altFertig=null,altE="";
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uhr=(t,s=true)=>new Date(t).toLocaleTimeString(ORTSF(),{hour:"2-digit",minute:"2-digit",second:s?"2-digit":undefined});
+const tag=t=>new Date(t).toLocaleDateString(ORTSF(),{weekday:"short",day:"2-digit",month:"2-digit"});
+const dauer=s=>{s=Math.max(0,Math.ceil(s/1000));const h=Math.floor(s/3600);return(h?h+":":"")+String(Math.floor(s%3600/60)).padStart(h?2:1,"0")+":"+String(s%60).padStart(2,"0")};
+const ri=a=>RI[Math.floor((a%360)/22.5+.5)%16];
+async function post(n,d={}){try{const r=await fetch("/api/"+n,{method:"POST",headers:{"X-ISS":"1"},body:d instanceof Blob?d:JSON.stringify(d)});const j=await r.json();if(j.fehler)zeige(j.fehler);return!j.fehler}catch(e){zeige("Das Programm antwortet nicht. Bitte neu starten.");return false}finally{hole()}}
+function zeige(t){mhand=t;meldung()}
+function meldung(){const t=mhand||(S&&S.warnung!==weg?S.warnung:"")||"";$("meldung").hidden=!t;$("mtext").textContent=t}
+$("mzu").onclick=()=>{if(mhand)mhand=null;else weg=S.warnung;meldung()};
+
+// ---- Himmelskarte
+const xy=(az,el)=>{const r=(90-el)/90*R,a=az*Math.PI/180;return[r*Math.sin(a),-r*Math.cos(a)]};
+function ort(t){const B=D.bahn,A=B[0][0];const i=Math.max(0,Math.min(B.length-2,Math.floor((t-A)/(B[1][0]-A)))),f=Math.max(0,Math.min(1,(t-B[i][0])/(B[i+1][0]-B[i][0]))),x=P[i][0]+(P[i+1][0]-P[i][0])*f,y=P[i][1]+(P[i+1][1]-P[i][1])*f;return{p:[x,y],el:90-Math.hypot(x,y)/R*90,az:(Math.atan2(x,-y)*180/Math.PI+360)%360}}
+function karte(){let h=`<circle r="${R}" fill="#0e152b" stroke="#8fa0cc" stroke-width="2"/>`;
+ for(const e of[30,60])h+=`<circle r="${(90-e)/90*R}" fill="none" stroke="#41507c" stroke-dasharray="3 4"/><text x="4" y="${(90-e)/90*R-4}" font-size="11" style="fill:var(--matt)">${e}°</text>`;
+ for(let a=0;a<360;a+=45){const[x,y]=xy(a,0);h+=`<line x2="${x}" y2="${y}" stroke="#2f3b62"/>`}
+ [["NORD",0],["NO",45],["OST",90],["SO",135],["SÜD",180],["SW",225],["WEST",270],["NW",315]].forEach(([n,a])=>{const g=a%90==0,r=R+(g?22:18),w=a*Math.PI/180;h+=`<text x="${r*Math.sin(w)*(a%180==90?1.03:1)}" y="${-r*Math.cos(w)}" text-anchor="middle" dominant-baseline="central" font-size="${g?18:14}" font-weight="${g?700:400}" ${a==0?'style="fill:#ff7b72"':""}>${n}</text>`});
+ if(D){const B=D.bahn,A=B[0][0],Z=B[B.length-1][0];
+ h+=`<polyline points="${P.map(p=>p.map(v=>v.toFixed(1))).join(" ")}" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+ for(let t=Math.ceil(A/60000)*60000;t<Z;t+=60000){const[x,y]=ort(t).p,[x2,y2]=ort(Math.min(Z,t+1500)).p,l=Math.hypot(x2-x,y2-y)||1,nx=-(y2-y)/l,ny=(x2-x)/l;if(t-A>50000&&Z-t>50000)h+=`<circle cx="${x}" cy="${y}" r="3" fill="#0b1020" stroke="#ffd166" stroke-width="1.5"/>`+(Math.hypot(x,y)<175?`<text x="${x+nx*20}" y="${y+ny*20}" text-anchor="middle" dominant-baseline="central" font-size="11">${uhr(t,false)}</text>`:"")}
+ const m=ort(A+(Z-A)*.3),n=ort(A+(Z-A)*.3+2000);h+=`<path d="M-7,-8L9,0L-7,8Z" fill="#ffd166" transform="translate(${m.p}) rotate(${Math.atan2(n.p[1]-m.p[1],n.p[0]-m.p[0])*180/Math.PI})"/>`;
+ h+=`<circle cx="${P[0][0]}" cy="${P[0][1]}" r="7" fill="#4cd4a0"/><circle cx="${P[P.length-1][0]}" cy="${P[P.length-1][1]}" r="7" fill="#8fa0cc"/>`;
+ h+=`<g id="iss"><circle r="15" fill="#ff5d5d" opacity=".3"/><circle r="8" fill="#ff5d5d" stroke="#fff" stroke-width="2"/><text y="-20" text-anchor="middle" font-size="14" font-weight="700">ISS</text></g>`}
+ $("k").innerHTML=h}
+let tonBis=0,tonWunsch=false;function tonZeigen(tm){const E=S.empfaenger;$("stumm").setAttribute("aria-pressed",tm);$("stumm").style.color=tm?"var(--rot)":"";$("wellen").toggleAttribute("hidden",tm);$("kreuz").toggleAttribute("hidden",!tm);$("lautt").textContent=E.laut==null?"":tm?"stumm":S.sperre&&S.sperre.zu?"Sperre":E.laut+" %"}
+const wegText=p=>{const d=(p.weg||"").split(",").filter(x=>x.endsWith("*")&&!/^(WIDE|RELAY|TRACE)/.test(x)).map(x=>x.slice(0,-1)),a=[p.ueber,...d].filter(Boolean);return a.length?` <span>über ${esc(a.join(" und "))}</span>`:""};
+const FUNK=`<svg class="sstv" viewBox="0 0 20 16" role="img" aria-label="APRS-Datenfunk"><circle cx="10" cy="8" r="2.4" fill="#ffd166"/><path d="M6.2 11.8a5.4 5.4 0 010-7.6M13.8 4.2a5.4 5.4 0 010 7.6M3.6 14.4a9 9 0 010-12.8M16.4 1.6a9 9 0 010 12.8" fill="none" stroke="#ffd166" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const kurz=a=>(a||"–").replace(/^(Port|Antenna|Antenne) /,"");
+const BILD=`<svg class="sstv" viewBox="0 0 20 16" role="img" aria-label="Bilder angekündigt"><rect x="1" y="1" width="18" height="14" rx="2" fill="none" stroke="#4cd4a0" stroke-width="2"/><circle cx="6.5" cy="5.8" r="1.6" fill="#4cd4a0"/><path d="M3 13l5-5 3 3 2-2 4 4z" fill="#4cd4a0"/></svg>`;
+let bahnKey="";
+async function bahnLaden(){const key=wahl+"|"+S.locator;if(key===bahnKey||!wahl)return;bahnKey=key;try{const j=await(await fetch("/api/bahn?auf="+wahl)).json();if(j.bahn){D=j;P=D.bahn.map(b=>xy(b[1],Math.max(0,b[2])));karte()}else bahnKey=""}catch(e){bahnKey=""}}
+
+// ---- Zustand vom Programm
+const SDR={bereit:["#4cd4a0","SDRconnect verbunden"],aus:["#ff5d5d","SDRconnect läuft nicht"],startet:["#ffd166","SDRconnect startet ..."],kein_websocket:["#ff5d5d","SDRconnect nicht verbunden"],fehlt:["#ff5d5d","SDRconnect fehlt"],pruefe:["#7b86a6","SDRconnect wird geprüft"]};
+const HAND=`<p>Oder von Hand in SDRconnect:</p><ol><li>Oben rechts auf die drei Punkte klicken.</li><li>«Preferences» wählen.</li><li>«WebSocket Server» einschalten.</li></ol>`;
+let altH="";
+function hinweis(a){const k=a?"":S.sdr==="kein_websocket"?"ws_"+S.ws:S.sdr,H={
+ aus:["SDRconnect läuft nicht","<p>Ohne SDRconnect gibt es keinen Empfang.</p>",[["SDRconnect starten","sdrconnect"]]],
+ fehlt:["SDRconnect ist nicht installiert","<p>Lade es bei SDRplay herunter und installiere es. Danach verbindet sich dieses Programm von selbst.</p>",[["Download-Seite öffnen","https://sdrplay.com/sdrconnect/"]]],
+ ws_aus:["Keine Verbindung: In SDRconnect ist der WebSocket Server ausgeschaltet","<p>Das Programm kann ihn einschalten. Dazu schliesst und startet es SDRconnect kurz neu.</p>"+HAND,[["Automatisch einschalten","websocket"]]],
+ ws_an:["Keine Verbindung zu SDRconnect","<p>Der WebSocket Server ist eingeschaltet, antwortet aber nicht. Meistens hilft ein Neustart von SDRconnect.</p>",[["SDRconnect neu starten","websocket"]]],
+ ws_geschuetzt:["Keine Verbindung: SDRconnect verlangt eine Anmeldung oder TLS","<p>Dieses Programm braucht den WebSocket Server ohne TLS und ohne Anmeldung. Ändere das in SDRconnect:</p><ol><li>Oben rechts auf die drei Punkte klicken.</li><li>«Preferences» wählen.</li><li>TLS und Anmeldung beim WebSocket Server ausschalten.</li></ol>",[]],
+ ws_unbekannt:["Keine Verbindung zu SDRconnect","<p>Die Einstellungen von SDRconnect sind nicht lesbar.</p>"+HAND,[["SDRconnect neu starten","websocket"]]]}[k];
+ if(altH===(H?k:""))return;altH=H?k:"";$("hinweis").hidden=!H;if(!H)return;
+ $("ht").textContent=H[0];$("hx").innerHTML=H[1];$("hk").innerHTML="";for(const[t,b]of H[2]){const x=document.createElement("button");x.className="haupt";x.style.cssText="width:auto;font-size:16px;padding:10px 18px";x.textContent=t;x.onclick=()=>b.startsWith("http")?open(b,"_blank","noopener"):post(b);$("hk").append(x)}}
+async function hole(){try{S=await(await fetch("/api/stand")).json();versatz=S.jetzt-Date.now();if(ver&&S.version!==ver){neuladen=true;return location.reload()};ver=S.version;$("version").textContent="v"+ver}catch(e){$("sdrtext").textContent="Programm beendet. Bitte neu starten.";$("lampe").style.background="#ff5d5d";return}
+ const a=["aufnahme","test","empfang"].includes(S.phase),[f,t]=S.phase==="empfang"?["#4cd4a0","Empfangstest läuft"]:a?["#ff5d5d","Aufnahme läuft"]:SDR[S.sdr];$("lampe").style.background=f;$("sdrtext").textContent=t;$("sdrstart").hidden=true;hinweis(a);
+ if(S.ueberflug)wahl=S.ueberflug;
+ const passt=S.fluege.find(x=>Math.abs(x.auf-wahl)<180000);
+ if(!passt&&S.fluege.length)wahl=S.fluege.reduce((x,y)=>y.auf<x.auf?y:x).auf;else if(passt&&!S.ueberflug)wahl=passt.auf;
+ const best=Math.max(0,...S.fluege.map(x=>x.max)),frei=S.phase==="bereit"||S.phase==="empfang",hoer=S.phase==="empfang";
+ const L=S.fluege.map(x=>`<li><button data-a="${x.auf}" aria-pressed="${Math.abs(x.auf-wahl)<180000}" ${frei?"":"disabled"}><span>${tag(x.auf)}${x.modus==="sstv"?BILD:FUNK}</span><span>${uhr(x.auf)}</span><span>${x.max}°${x.max===best?" ★":""}</span></button></li>`).join("")||"<li class=matt>Keine Überflüge berechnet</li>";
+ if($("fluege").dataset.h!==L){const s=$("fluege").scrollTop;$("fluege").innerHTML=L;$("fluege").dataset.h=L;$("fluege").scrollTop=s}
+ bahnLaden();
+ if(document.activeElement!==$("loc"))$("loc").value=S.locator;$("tle").textContent=S.bahndaten||"werden geladen";$("piep").checked=S.piep;if(S.sperre){$("rsan").checked=S.sperre.an;if(document.activeElement!==$("rsw")){$("rsw").value=S.sperre.schwelle;$("rst").textContent=S.sperre.schwelle+" dB"}}
+ $("los").hidden=!frei;$("stopp").hidden=frei&&!hoer||hoer||S.phase==="dekodieren"||S.phase==="antennentest";$("stopp").textContent=S.phase==="vorfuehrung"?"Vorführung stoppen":S.phase==="wartet"?"Automatische Aufnahme ausschalten":"Aufnahme stoppen";$("los").disabled=!S.fluege.length;
+ for(const i of["test","demo","locok","tleneu"])$(i).disabled=!frei;$("test").disabled=!frei||S.sdr!=="bereit";$("hoeren").disabled=!frei||S.sdr!=="bereit";$("antp").disabled=$("aprs").disabled=!frei||S.sdr!=="bereit";$("antw").disabled=(S.empfaenger.antennen||[]).length<2||S.phase==="antennentest";$("antw").textContent="Antenne "+kurz(S.empfaenger.antenne);if(S.antennentest)$("antt").textContent=S.antennentest.text+" "+Object.entries(S.antennentest.pegel).map(([a,w])=>a+": "+w.map(x=>x==null?"?":Math.round(x)).join(" / ")+" dBm").join(", ");$("hoeren").textContent=hoer?"Test beenden":"Empfang testen";$("loctext").textContent=S.locator;const E=S.empfaenger,eh=JSON.stringify(E),tm=Date.now()<tonBis?tonWunsch:!!E.stumm;E.stumm=tm;for(const i of["leiser","stumm","lauter"])$(i).disabled=false;tonZeigen(tm);if(eh!==altE&&document.activeElement!==$("lna")){altE=eh;$("ant").innerHTML=(E.antennen||[]).map(x=>`<option ${x===E.antenne?"selected":""}>${esc(x)}</option>`).join("");$("ant").disabled=!(E.antennen||[]).length;$("lna").disabled=E.lna==null||!E.max;if(!E.max)$("lnat").textContent="(erscheint beim Empfang)";if(E.lna!=null&&E.max){$("lna").min=0;$("lna").max=E.max-E.min;$("lna").value=E.max-E.lna;$("lnat").textContent=`${E.max-E.lna} von ${E.max-E.min}`}}
+ $("status").textContent=(S.phase==="wartet"&&D?`Eingeschaltet: Die Aufnahme startet um ${uhr(D.bahn[0][0]-6e4,false)} von selbst und endet um ${uhr(D.bahn[D.bahn.length-1][0]+6e4,false)}.`:S.status)+(S.frei_gb<3?` Achtung: nur ${S.frei_gb} GB Speicher frei.`:"")+(S.strom&&!S.strom[0]&&S.strom[1]!=null&&S.strom[1]<=20?` Achtung: Laptop läuft auf Akku${S.strom[1]!=null?" ("+S.strom[1]+" %)":""}. Bitte Netzteil anschliessen.`:"");
+ if(altPhase!==S.phase&&["aufnahme","wartet"].includes(S.phase))ansicht="auto";land();issZeigen();wfTakt(a);zeitraumZeigen();
+ const l=S.live;const SF=S.fluege.find(x=>Math.abs(x.auf-wahl)<180000);$("mhz").textContent=(l&&a?l.mhz:SF&&SF.modus==="aprs"?S.aprs_mhz:S.frequenz).toLocaleString(ORTSF(),{minimumFractionDigits:4,maximumFractionDigits:4})+" MHz";
+ $("ablage").textContent=hoer?"Empfangstest"+(S.empfaenger.antenne?", Eingang "+S.empfaenger.antenne:""):l&&a?`Doppler ${((l.mhz-S.frequenz)*1000).toFixed(1).replace("-","−")} kHz`:SF&&SF.modus==="aprs"?"ISS-Paketfunk (APRS), wenn eingeschaltet":"Sendefrequenz der ISS, Modus Robot 36";
+ const v=a&&l?l.signal:null;$("balken").firstChild.style.width=v==null?0:Math.max(2,Math.min(100,(v+130)/70*100))+"%";
+ $("sig").innerHTML=v==null?a?"Warte auf den Pegel ...":"Kein Empfang, darum kein Ton. Mit «Empfang testen» hörst du das Rauschen.":`<span style="color:var(--gruen)">Signal ${v.toFixed(0).replace("-","−")} dBm</span>`+(l.snr!=null?` &nbsp;<span style="color:#7cc4ff">Rauschabstand ${l.snr.toFixed(0).replace("-","−")} dB</span>`:"")+(l.uebersteuert?' <b style="color:#ff7b72">ÜBERSTEUERT</b>':"");
+ $("rec").textContent=l&&a&&!hoer?`Aufgenommen: ${dauer(l.ton_s*1000)}, ${l.iq_mb.toFixed(0)} MB`:"";
+ const V=S.verlauf.filter(x=>x[1]!=null);if(V.length>1){let lo=Math.min(...V.map(x=>x[1])),hi=Math.max(...V.map(x=>x[1]));if(hi-lo<12){const m=(hi+lo)/2;lo=m-6;hi=m+6}
+  $("kurve").innerHTML=`<polyline points="${V.map((x,i)=>(i/(V.length-1)*300).toFixed(1)+","+(68-(x[1]-lo)/(hi-lo)*64).toFixed(1)).join(" ")}" fill="none" stroke="#4cd4a0" stroke-width="2" vector-effect="non-scaling-stroke"/><polyline points="${V.map((x,i)=>(i/(V.length-1)*300).toFixed(1)+","+(68-Math.max(0,Math.min(30,x[2]||0))/30*64).toFixed(1)).join(" ")}" fill="none" stroke="#7cc4ff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`}else $("kurve").innerHTML="";
+ const b=S.livebild;$("live").hidden=!b;$("liveleer").hidden=!!b;if(b&&$("live").dataset.n!=b.nr){$("live").dataset.n=b.nr;$("live").src="/live.png?"+b.nr}
+ const funk=["bereit","wartet","aufnahme"].includes(S.phase)&&!S.livebild&&(S.fluege.find(x=>Math.abs(x.auf-(S.ueberflug||wahl))<180000)||{}).modus==="aprs",pk=S.aprs||(funk?[]:null);$("pakete").hidden=!pk;$("livebox").hidden=!!pk;if(pk){const k=pk.length+"|"+(pk[0]?pk[0].nr:S.phase);if($("pakete").dataset.k!==k){$("pakete").dataset.k=k;$("pakete").innerHTML=pk.map(p=>`<div><span>${p.zeit}</span> <b translate="no">${esc(p.von)}</b> ${esc(p.art||"")}${wegText(p)}${p.km!=null?`, ${p.km} km ${ri(p.az)}`:""}<br>${p.text?`<span translate="no" style="color:inherit">${esc(p.text)}</span>`:"<span>ohne Text</span>"}</div>`).join("")||`<div>${S.phase==="empfang"||S.phase==="aufnahme"?"Warte auf APRS-Pakete ...":"Hier erscheinen die APRS-Pakete der ISS, sobald die Aufnahme läuft."}</div>`}}
+ $("livet").textContent=pk?`APRS-Pakete: ${pk.length&&pk[0].nr||0}`:b?(b.fertig?`Live-Bild: fertig empfangen`:`Live-Bild: ${b.prozent} %`):"Live-Bild";
+ $("dek").textContent=S.dekodiert?`Dekodiere ${S.dekodiert.datei}: ${S.dekodiert.prozent} %`:S.phase==="bereit"?S.status:"";
+ if(altDek&&!S.dekodiert||altPhase!==S.phase)listenLaden();altDek=S.dekodiert;
+ if(altFertig!=null&&S.fertig>altFertig){reiter(2);altFertig=S.fertig;listenLaden()}altFertig=S.fertig;altPhase=S.phase;filmTakt();meldung()}
+// ---- Karte der APRS-Stationen
+let ansicht="auto",LZ=8,LM=null,gewaehlt="",landKey="",ziehen=null,vonHand=false,sicht="nah";
+const heim=()=>{const q=S.locator.toUpperCase();let lo=-180,la=-90,fl=20,fb=10;for(let i=0;i<q.length;i+=2){if(i){const t=i===4?24:10;fl/=t;fb/=t}const b=/\d/.test(q[i])?48:65;lo+=(q.charCodeAt(i)-b)*fl;la+=(q.charCodeAt(i+1)-b)*fb}return[la+fb/2,lo+fl/2]};
+const mx=(la,lo,z)=>{const n=256*2**z,r=Math.max(-85,Math.min(85,la))*Math.PI/180;return[(lo+180)/360*n,(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n]};
+const zurueck=(x,y,z)=>{const n=256*2**z;return[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180]};
+function stationen(){const m=new Map();for(const p of S.aprs||[]){if(p.breite==null||Math.abs(p.breite)>85)continue;const n=(p.art||"").startsWith("Objekt ")?p.art.slice(7):p.von;if(!m.has(n))m.set(n,{...p,name:n})}return[...m.values()]}
+function einpassen(L){const el=$("land"),w=el.clientWidth,h=el.clientHeight,H=heim(),nah=L.filter(p=>p.km<=60),A=[H,...(sicht==="nah"&&nah.length>1?nah:L.filter(p=>p.km<500)).map(p=>[p.breite,p.laenge])];for(LZ=11;LZ>4;LZ--){const X=A.map(a=>mx(a[0],a[1],LZ)),dx=Math.max(...X.map(p=>p[0]))-Math.min(...X.map(p=>p[0])),dy=Math.max(...X.map(p=>p[1]))-Math.min(...X.map(p=>p[1]));if(dx<w-130&&dy<h-120)break}
+ const X=A.map(a=>mx(a[0],a[1],LZ));LM=zurueck((Math.max(...X.map(p=>p[0]))+Math.min(...X.map(p=>p[0])))/2,(Math.max(...X.map(p=>p[1]))+Math.min(...X.map(p=>p[1])))/2+15,LZ)}
+function land(neu){const an=ansicht==="land"||ansicht==="auto"&&S.phase==="empfang"&&!!S.aprs;$("land").hidden=!an;document.querySelector(".karte svg#k").style.display=an?"none":"";$("kh").setAttribute("aria-pressed",!an);$("kl").setAttribute("aria-pressed",an);if(!an||!S)return;
+ const L=stationen(),el=$("land"),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;const key=[L.length,L[0]&&L[0].nr,w,h,LZ,LM,gewaehlt,S.locator].join("|");if(key===landKey&&!neu)return;if(!LM||!vonHand)einpassen(L);
+ const c=mx(LM[0],LM[1],LZ),x0=c[0]-w/2,y0=c[1]-h/2,K=$("kacheln"),da=new Map([...K.children].map(i=>[i.dataset.k,i])),n=2**LZ;
+ for(let x=Math.floor(x0/256);x*256<x0+w;x++)for(let y=Math.floor(y0/256);y*256<y0+h;y++){if(y<0||y>=n)continue;const k=`${LZ}/${(x%n+n)%n}/${y}`;let i=da.get(k);if(!i){i=document.createElement("img");i.dataset.k=k;i.alt="";i.referrerPolicy="strict-origin-when-cross-origin";i.onerror=()=>i.style.visibility="hidden";i.src="https://tile.openstreetmap.org/"+k+".png";K.append(i)}da.delete(k);i.style.left=Math.round(x*256-x0)+"px";i.style.top=Math.round(y*256-y0)+"px"}
+ da.forEach(i=>i.remove());
+ const P=(a,b)=>{const p=mx(a,b,LZ);return[p[0]-x0,p[1]-y0]},H=P(...heim()),kmPx=2**LZ*256/(40075*Math.cos(LM[0]*Math.PI/180));let g="";
+ for(const r of[10,25,50,100,200,400]){const q=r*kmPx;if(q<45||q>Math.hypot(w,h))continue;g+=`<circle cx="${H[0]}" cy="${H[1]}" r="${q}" fill="none" stroke="#8fa0cc" stroke-opacity=".55" stroke-dasharray="4 5"/><text x="${H[0]}" y="${H[1]-q-4}" text-anchor="middle" font-size="11" style="fill:#c9d2ea">${r} km</text>`}
+ const belegt=[[H[0]-24,H[1]-24,48,40]];g+=`<path d="M${H[0]} ${H[1]-9}l9 8h-3v8h-12v-8h-3z" fill="#4cd4a0" stroke="#06251a"/>`;
+ // Namen so verteilen, dass sich nichts überdeckt; nahe Stationen zuerst, weiter weg mit Linie zum Punkt
+ const Q=L.map(p=>({p,q:P(p.breite,p.laenge)})).filter(({q:[x,y]})=>x>-5&&y>-5&&x<w+5&&y<h+5).sort((a,b)=>(a.p.name===gewaehlt?-1:b.p.name===gewaehlt?1:a.p.km-b.p.km)),stoesst=(a,b)=>a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1];
+ for(const{q:[x,y]}of Q)belegt.push([x-6,y-6,12,12]);belegt.push([0,0,185,36],[w-70,0,70,186],[0,h-52,w,52]);let linien="",punkte="";
+ for(const{p,q:[x,y]}of Q){const f=p.ueber?"#7cc4ff":"#ffd166",b=p.name.length*7.4+4;let r=null;
+  suche:for(const d of[9,20,34,50,68,88,110,135])for(const a of[0,180,-35,35,-145,145,-70,70,-110,110,-90,90]){const c=Math.cos(a*Math.PI/180),s=Math.sin(a*Math.PI/180),R0=[c>=.2?x+d*c:c<=-.2?x+d*c-b:x-b/2,y+d*s*1-7.5+(Math.abs(c)<.2?s*4:0),b,15];if(R0[0]<2||R0[1]<2||R0[0]+b>w-2||R0[1]+15>h-2||belegt.some(q=>stoesst(R0,q)))continue;r=R0;if(d>9){const zx=Math.max(r[0],Math.min(x,r[0]+b)),zy=Math.max(r[1]+2,Math.min(y,r[1]+13));linien+=`<path d="M${x} ${y}L${zx} ${zy}" stroke="${f}" stroke-opacity=".8" stroke-width="1.2"/>`}break suche}
+  if(r)belegt.push(r);punkte+=`<g data-s="${esc(p.name)}"><circle cx="${x}" cy="${y}" r="12" fill="transparent"/><circle cx="${x}" cy="${y}" r="${p.name===gewaehlt?8:5.5}" fill="${f}" stroke="#0b1020" stroke-width="2"/>${r?`<rect x="${r[0]}" y="${r[1]}" width="${b}" height="15" fill="transparent"/><text x="${r[0]+2}" y="${r[1]+12}" font-size="12" font-weight="600" stroke="#0b1020" stroke-width="3" paint-order="stroke" style="fill:${f}">${esc(p.name)}</text>`:""}</g>`}
+ g+=linien+punkte;
+ $("stat").innerHTML=g;const z=L.find(p=>p.name===gewaehlt);$("linfo").innerHTML='<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'+(z?`<b>${esc(z.name)}</b> ${z.km} km ${ri(z.az)}, ${esc(z.zeit)}<br><span translate="no">${esc(z.text)}</span>`:L.length?`${L.length} Station${L.length>1?"en":""}. <span style="color:#ffd166">Gelb</span> = direkt über Funk, <span style="color:#7cc4ff">blau</span> = weitergeleitet. Antippen zeigt Details.`:"Noch keine Station mit Position. Oben rechts «APRS 144.800» einschalten.");landKey=[L.length,L[0]&&L[0].nr,w,h,LZ,LM,gewaehlt,S.locator].join("|")}
+const zoom=(d,ex,ey)=>{const el=$("land"),r=el.getBoundingClientRect(),z=Math.max(4,Math.min(15,LZ+d));if(z===LZ||!LM)return;const X=(ex??r.left+r.width/2)-r.left-r.width/2,Y=(ey??r.top+r.height/2)-r.top-r.height/2,c=mx(LM[0],LM[1],LZ),k=2**(z-LZ);LM=zurueck((c[0]+X)*k-X,(c[1]+Y)*k-Y,z);LZ=z;vonHand=true;land(true)};
+$("kh").onclick=()=>{ansicht="himmel";land();issZeigen()};$("kl").onclick=()=>{ansicht="land";landKey="";land();issZeigen()};$("lplus").onclick=()=>zoom(1);$("lminus").onclick=()=>zoom(-1);$("lnah").onclick=()=>{sicht="nah";vonHand=false;land(true)};$("lalle").onclick=()=>{sicht="alle";vonHand=false;gewaehlt="";land(true)};
+$("land").addEventListener("wheel",e=>{e.preventDefault();zoom(e.deltaY<0?1:-1,e.clientX,e.clientY)},{passive:false});
+$("stat").onpointerdown=e=>{ziehen={x:e.clientX,y:e.clientY,m:LM,weit:false};$("stat").setPointerCapture(e.pointerId)};
+$("stat").onpointermove=e=>{if(!ziehen)return;const dx=e.clientX-ziehen.x,dy=e.clientY-ziehen.y;if(!ziehen.weit&&Math.hypot(dx,dy)<5)return;ziehen.weit=vonHand=true;const c=mx(ziehen.m[0],ziehen.m[1],LZ);LM=zurueck(c[0]-dx,c[1]-dy,LZ);land(true)};
+$("stat").onpointerup=e=>{const weit=ziehen&&ziehen.weit;ziehen=null;if(weit)return;const t=document.elementsFromPoint(e.clientX,e.clientY).map(x=>x.closest&&x.closest("[data-s]")).find(Boolean);gewaehlt=t?t.dataset.s:"";land(true)};$("stat").onpointercancel=()=>ziehen=null;
+// ---- Wasserfall: neueste Zeile oben, die ISS zieht wegen des Dopplers von rechts nach links
+let wfNr=0,wfAn=false;
+function wfFarbe(v){return v<60?[5,10+v/3,24+v]:v<140?[(v-60)*.4,30+(v-60)*2,84+(v-60)*1.2]:[Math.min(255,32+(v-140)*3),190+(v-140)*.5,Math.max(40,180-(v-140)*2)]}
+function wfZeilen(L){const c=$("wf");for(const[n,h]of L){if(n<=wfNr)continue;wfNr=n;const w=h.length/2;if(c.width!==w||c.height!==90){c.width=w;c.height=90}const g=c.getContext("2d");g.drawImage(c,0,1);const b=g.createImageData(w,1);for(let i=0;i<w;i++){const[r,s,t]=wfFarbe(parseInt(h.substr(2*i,2),16));b.data.set([r,s,t,255],4*i)}g.putImageData(b,0,0);
+  const l=S.live;if(l&&S.phase!=="empfang"){const x=Math.round(((l.mhz-S.frequenz)*1000+15)/30*w);g.fillStyle="#ff5d5d";if(n%4<2){g.fillRect(x-7*w/120,0,1,1);g.fillRect(x+7*w/120,0,1,1)}}}}
+async function wfTakt(a){if(a&&!wfAn){wfAn=true;try{wfZeilen(await(await fetch("/api/wasserfall")).json())}catch(e){}}if(!a)wfAn=false;$("wfbox").hidden=!wfNr;if(a&&S.wf)wfZeilen(S.wf)}
+function issZeigen(){const i=S.iss;const k=!$("land").hidden,v=$("issbox").hidden;$("issbox").hidden=!i||k;if(v!==$("issbox").hidden)land(true);if(!i||k)return;const z=n=>n.toLocaleString(ORTSF());$("ih").textContent=z(i.hoehe)+" km";$("iv").textContent=z(i.kmh)+" km/h";$("id").textContent=z(i.fern)+" km"}
+function tick(){if(!S)return;const t=Date.now()+versatz;
+ if(S.phase==="test"){$("wort").textContent="Testaufnahme läuft";$("cd").textContent="Test";$("wohin").textContent="";$("hoehe").textContent="Doppler wird vorgetäuscht"}
+ else if(!D){$("wort").textContent="Überflüge werden berechnet";$("cd").textContent="";$("wohin").textContent="";$("hoehe").textContent=""}
+ else{const A=D.bahn[0][0],Z=D.bahn[D.bahn.length-1][0],o=ort(t),vor=t<A,nach=t>Z;
+ $("wort").textContent=vor?(S.phase!=="wartet"?"Aufgang in":"Bereit. Aufgang in"):nach?"Überflug vorbei":"ISS ist da, noch";$("cd").textContent=vor?dauer(A-t):nach?"0:00":dauer(Z-t);
+ $("wohin").textContent=nach?"":!vor&&o.el>=80?"Fast senkrecht nach oben":ri(o.az)+" "+Math.round(o.az)+"°";$("hoehe").textContent=nach?"":vor?`Antenne knapp über den Horizont. Höchster Punkt ${D.max}° um ${uhr(D.tmax,false)}`:Math.round(o.el)+"° hoch";
+ const i=$("iss");if(i){i.setAttribute("transform",`translate(${o.p})`);i.style.opacity=vor||nach?.35:1}}}
+// ---- Bilder
+async function listenLaden(){try{listen=await(await fetch("/api/listen")).json()}catch(e){return}
+ $("bilder").innerHTML=listen.bilder.map((b,i)=>`<div class="k"><img src="/bild/${encodeURIComponent(b.datei)}?${b.stand}" alt="Dekodiertes Bild ${i+1}"><p style="margin:8px 0 2px">${b.zeit_ms?tag(b.zeit_ms)+" "+uhr(b.zeit_ms):esc(b.quelle||b.datei)}</p><p class="matt" style="margin:0 0 8px">${b.guete!=null?`Qualität ${b.guete} %`:"Von Hand gespeichert"}</p><button data-i="${i}">Bei ARISS einreichen</button></div>`).join("")||'<p class="matt">Noch keine Bilder. Nach dem Überflug erscheinen sie hier automatisch.</p>';
+ $("aufn").innerHTML=listen.aufnahmen.map(a=>`<tr><td>${esc(a.datei)}</td><td>${a.mb} MB</td><td><button data-d="${esc(a.datei)}">Dekodieren</button></td></tr>`).join("")||"<tr><td class=matt>Noch keine Aufnahmen</td></tr>"}
+function reiter(n){for(const i of[1,2,3,4]){$("t"+i).hidden=n!==i;$("n"+i).setAttribute("aria-selected",n===i)}if(n===2)listenLaden()}
+function einreichen(b){const a=listen.angaben,u=b.zeit_ms?new Date(b.zeit_ms):null,z=t=>new Date(t).toISOString().slice(11,16);
+ const k=`Received in ${b.locator||S.locator} with an SDRplay receiver and SDRconnect, Robot 36 on 437.550 MHz.`+(b.aufgang?` AOS ${z(b.aufgang)} UTC, LOS ${z(b.untergang)} UTC, max. elevation ${b.max_hoehe} deg.`:"")+(b.signal_max!=null?` Peak signal ${Math.round(b.signal_max)} dBm (SDRconnect reading).`:"");
+ const F=[["name","Name",a.name,1],["rufzeichen","Rufzeichen",a.rufzeichen,1],["email","E-Mail (fürs Diplom)",a.email,1],["antenne","Antenne (freiwillig)",a.antenne,1],["region","Region",a.region||"Europe",1],["","Locator",b.locator||S.locator],["","Datum (UTC)",u?u.toISOString().slice(0,10):T("unbekannt")],["","Zeit (UTC)",u?u.toISOString().slice(11,16):T("unbekannt")],["","Bilddatei",b.datei]];
+ $("felder").innerHTML=F.map(([n,l,w,e],i)=>`<div class="feld"><label for="f${i}">${l}</label><input type="text" id="f${i}" data-n="${n}" value="${esc(w)}" ${e?"":"readonly"}><button data-k="f${i}">Kopieren</button></div>`).join("")+`<div class="feld"><label for="fk">Kommentar</label><textarea id="fk" rows="4" readonly></textarea><button data-k="fk">Kopieren</button></div>`;
+ const komm=()=>{const x=$("f3").value.trim();$("fk").value=k+(x?` Antenna: ${x}.`:"")};komm();
+ $("felder").oninput=()=>komm();$("felder").onchange=()=>{const d={};document.querySelectorAll("#felder [data-n]").forEach(e=>{if(e.dataset.n)d[e.dataset.n]=e.value.trim()});listen.angaben=d;post("angaben",d)};
+ $("dlg").showModal()}
+$("felder").onclick=async e=>{const k=e.target.dataset.k;if(!k)return;const f=$(k);try{await navigator.clipboard.writeText(f.value)}catch(x){f.select();document.execCommand("copy")}e.target.textContent="Kopiert";setTimeout(()=>e.target.textContent="Kopieren",1500)};
+$("bilder").onclick=e=>{if(e.target.dataset.i)einreichen(listen.bilder[e.target.dataset.i])};
+$("aufn").onclick=e=>{if(e.target.dataset.d)post("dekodieren",{datei:e.target.dataset.d})};
+$("fluege").onclick=e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled){wahl=+b.dataset.a;hole()}};
+$("los").onclick=()=>post("aufnahme",{auf:wahl});$("stopp").onclick=()=>{if(S.phase!=="aufnahme"||confirm(T("Die laufende Aufnahme wirklich stoppen?")))post("stopp")};
+$("test").onclick=()=>{reiter(1);post("test")};$("demo").onclick=()=>{reiter(1);post("vorfuehrung")};$("hoeren").onclick=()=>S.phase==="empfang"?post("stopp"):post("empfang",{mhz:$("tf").value});$("aprs").onclick=()=>post("empfang",{mhz:"144.8"});$("antp").onclick=()=>post("antennentest");$("antw").onclick=()=>{const E=S.empfaenger,L=E.antennen||[];if(L.length<2)return;const n=L[(L.indexOf(E.antenne)+1)%L.length];E.antenne=n;altE="";$("antw").textContent="Antenne "+kurz(n);post("antenne",{wert:n})};$("ant").onchange=e=>post("antenne",{wert:e.target.value});$("lna").onchange=e=>{const E=S.empfaenger;$("lnat").textContent=`${e.target.value} von ${E.max-E.min}`;post("lna",{wert:E.max-e.target.value});e.target.blur()};$("symbol").onclick=()=>post("symbol");$("sdrstart").onclick=()=>post("sdrconnect");
+$("locok").onclick=async()=>{const w=$("loc").value;$("loc").blur();bahnKey="";await post("standort",{locator:w})};$("loc").onkeydown=e=>{if(e.key==="Enter")$("locok").click()};
+$("tleneu").onclick=async()=>{$("tle").textContent="werden geladen ...";await post("bahndaten")};$("rsan").onchange=e=>post("sperre",{an:e.target.checked});$("rsw").oninput=e=>{$("rst").textContent=e.target.value+" dB"};$("rsw").onchange=e=>post("sperre",{schwelle:+e.target.value});$("piep").onchange=e=>post("piep",{an:e.target.checked});
+$("n1").onclick=()=>reiter(1);$("n2").onclick=()=>reiter(2);$("n3").onclick=()=>reiter(3);$("n4").onclick=()=>reiter(4);$("stumm").onclick=()=>{const n=!S.empfaenger.stumm;S.empfaenger.stumm=n;tonBis=Date.now()+2500;tonWunsch=n;tonZeigen(n);post("ton",{stumm:n})};const laut=d=>{const E=S.empfaenger,n=Math.max(0,Math.min(100,d>0?Math.floor(((E.laut??50)+d)/10)*10:Math.ceil(((E.laut??50)+d)/10)*10));E.laut=n;tonBis=Date.now()+2500;tonWunsch=E.stumm=false;tonZeigen(false);altE="";post("ton",{laut:n,stumm:false})};$("leiser").onclick=()=>laut(-10);$("lauter").onclick=()=>laut(10);$("obilder").onclick=$("dbild").onclick=()=>post("ordner",{was:"bilder"});$("oaufn").onclick=()=>post("ordner",{was:"aufnahmen"});
+$("hoch").onclick=()=>$("datei").click();$("datei").onchange=async e=>{const f=e.target.files[0];if(f)await post("hochladen?name="+encodeURIComponent(f.name),f);e.target.value=""};
+$("ariss").onclick=()=>open("https://ariss-usa.org/ARISS_SSTV/submit.php","_blank","noopener");$("dzu").onclick=()=>$("dlg").close();
+// ---- Film: Fenster freigeben, läuft dann mit der Aufnahme mit
+let strom=null,rek=null,filmName="",filmKette=Promise.resolve(),filmFehler=false;
+const filmStop=()=>{if(rek&&rek.state!=="inactive")rek.stop();rek=null};
+function filmText(){$("film").textContent=strom?"Film ausschalten":"Film einschalten";$("filmt").textContent=rek?"Film läuft: "+filmName:strom?"Bereit. Der Film startet mit der nächsten Aufnahme von selbst.":filmName?"Gespeichert: "+filmName:"Nimmt dieses Fenster als Video auf, automatisch vom Start bis zum Ende der Aufnahme."}
+function filmTakt(){const l=["aufnahme","test"].includes(S.phase);
+ if(strom&&l&&!rek){const d=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString();filmName="ISS_Film_"+d.slice(0,10)+"_"+d.slice(11,19).replace(/:/g,"")+".webm";filmFehler=false;
+  const typ=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
+  rek=new MediaRecorder(strom,{mimeType:typ,videoBitsPerSecond:4e6});const n=filmName;
+  rek.ondataavailable=e=>{if(e.data.size)filmKette=filmKette.then(async()=>{try{const r=await fetch("/api/film?name="+n,{method:"POST",headers:{"X-ISS":"1"},body:e.data});if(!r.ok)throw 0}catch(x){if(!filmFehler){filmFehler=true;zeige("Der Film konnte nicht vollständig gespeichert werden. Die Aufnahme läuft weiter.")}}})};
+  rek.onstop=()=>{filmKette=filmKette.then(()=>post("filmfertig",{name:n}))};
+  rek.start(4000)}
+ if(rek&&!l&&S.phase!=="dekodieren"){const r=rek;rek=null;setTimeout(()=>r.state!=="inactive"&&r.stop(),6000)}
+ filmText()}
+$("film").onclick=async()=>{if(strom){filmStop();strom.getTracks().forEach(t=>t.stop());strom=null;return filmText()}
+ try{strom=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:false,preferCurrentTab:true,selfBrowserSurface:"include"});strom.getVideoTracks()[0].onended=()=>{filmStop();strom=null;filmText()}}catch(e){strom=null}filmText()};
+// ---- Livestream und SSTV-Zeitraum
+const LS0="https://www.youtube.com/watch?v=1NnJYU17ulc",merke=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+function stromZeigen(){const an=merke("ls_an")!=="0",u=merke("ls_url")||LS0,m=u.match(/(?:v=|youtu\.be\/|embed\/|live\/)([\w-]{11})/),b=$("strom");$("lsan").checked=an;$("lsurl").value=u;b.querySelectorAll("iframe,i,em").forEach(x=>x.remove());if(an&&!navigator.onLine){const e=document.createElement("em");e.textContent="Kein Internet";b.append(e)}
+ if(!an||!m||!navigator.onLine)return;const f=document.createElement("iframe");f.referrerPolicy="strict-origin-when-cross-origin";f.allow="autoplay; encrypted-media";f.tabIndex=-1;f.title="NASA-Livestream von der ISS";f.src=`https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0`;const i=document.createElement("i");i.textContent="NASA LIVE";b.append(f,i)}
+$("lsan").onchange=e=>{merke("ls_an",e.target.checked?"1":"0");stromZeigen()};$("lsok").onclick=()=>{const u=$("lsurl").value.trim();if(u&&!/(?:v=|youtu\.be\/|embed\/|live\/)[\w-]{11}/.test(u))return zeige("Das ist kein YouTube-Link zu einem Video.");merke("ls_url",u);stromZeigen()};
+addEventListener("online",stromZeigen);addEventListener("offline",stromZeigen);stromZeigen();
+const ortszeit=t=>new Date(t-new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16);let altZ="";
+function zeitraumZeigen(){const k=JSON.stringify(S.sstv);if(!S.sstv||k===altZ)return;altZ=k;$("zv").value=ortszeit(S.sstv[0]);$("zb").value=ortszeit(S.sstv[1])}
+$("zok").onclick=()=>{const v=+new Date($("zv").value),b=+new Date($("zb").value);if(!v||!b)return zeige("Bitte Beginn und Ende angeben.");post("zeitraum",{von:v,bis:b})};$("zar").onclick=()=>open("https://www.ariss.org/upcoming-sstv-events.html","_blank","noopener");
+$("ofilm").onclick=()=>post("ordner",{was:"filme"});
+addEventListener("keydown",e=>{if(e.key==="F11"){e.preventDefault();if(!e.repeat)(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>zeige("Vollbild geht in diesem Fenster nicht."));return}if(e.ctrlKey||e.altKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$("dlg").open)return;
+ const t=e.key.toLowerCase();if(e.repeat&&"rks".includes(t))return;if(t==="k"){$("t1").classList.toggle("ohnekarte");return}if(t==="a"){if(!e.repeat&&!$("antw").disabled)$("antw").click();return}if(t==="q"){const an=!S.sperre.an;post("sperre",{an}).then(ok=>ok&&zeige(an?"Rauschsperre ist ein.":"Rauschsperre ist aus."));return}if(t==="r"){$("film").click();return}if(t==="s"){post("bildspeichern").then(ok=>ok&&listenLaden());return}
+ const b={m:"stumm",M:"stumm","+":"lauter","-":"leiser",ArrowRight:"lauter",ArrowLeft:"leiser",...($("t1").hidden?{}:{ArrowUp:"lauter",ArrowDown:"leiser"})}[e.key];if(b){e.preventDefault();$(b).click()}});
+new EventSource("/api/leitung");
+addEventListener("beforeunload",e=>{if(S&&!neuladen&&["wartet","aufnahme","dekodieren"].includes(S.phase))e.preventDefault()});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&e.detail>0)b.blur()});
+const sprT=()=>{$("sprk").textContent=SPR==="de"?"EN":"DE"};$("sprk").onclick=()=>{spracheSetzen(SPR==="de"?"en":"de");sprT();$("wf").dataset.x="";karte();hole()};sprT();spracheStart();
+karte();hole();listenLaden();setInterval(hole,500);setInterval(tick,200);
+</script></body></html>
