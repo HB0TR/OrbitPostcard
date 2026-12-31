@@ -4,6 +4,10 @@
 
 **Postkarten aus der Umlaufbahn.** OrbitPostcard empfängt SSTV-Bilder und APRS-Pakete der Internationalen Raumstation mit einem SDRplay-Empfänger. Das Programm steuert SDRconnect, führt die Frequenz dem Doppler nach, nimmt den Überflug auf und dekodiert die Bilder live, Zeile für Zeile.
 
+**Film: So funktioniert es (1:34)**
+
+[![Erklärfilm auf YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
+
 ![Hauptfenster](docs/fenster.png)
 
 > **Stand:** Testversion 0.12.0. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.

@@ -6,6 +6,10 @@
 
 ![Main window](docs/window-en.png)
 
+**Video: how it works (1:34, in German)**
+
+[![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
+
 > **Status:** test version 0.12.0. Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), and APRS with real stations on 144.800 MHz. SSTV decoding has so far been checked with third-party recordings and test signals. A picture received directly from the ISS is still to come.
 
 ## Features
