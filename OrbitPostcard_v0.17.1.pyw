@@ -40,7 +40,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "0.17.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "0.17.1"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -995,6 +995,7 @@ def stand():
     z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
     z["home"], z["genau"], z["mindest"] = kern.PUNKT, kern.GENAU, kern.mindesthoehe()
     z["boden"] = kern.HORIZONT and round(kern.HORIZONT["boden"])
+    z["gelaende_da"] = kern.GENAU and not gelaende.fehlende(kern.GELAENDE, *kern.PUNKT)
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
     z["adsb_auto"] = modul_adsb.auto
@@ -1151,8 +1152,6 @@ def befehl(name, d):
             kern.standort_setzen(str(d["locator"]))
         kern.standort_sichern()
         setze(gelaende=None)
-        if kern.GENAU and not kern.HORIZONT and not gelaende.fehlende(kern.GELAENDE, *kern.PUNKT):
-            bergprofil()                           # alles schon da, dauert nur einen Augenblick
         fluege_rechnen()
     elif name == "mindest":
         if Z["phase"] not in ("bereit", "empfang"):
@@ -1308,7 +1307,7 @@ class Seite(BaseHTTPRequestHandler):
             if u.path == "/api/film":
                 name = parse_qs(u.query)["name"][0]
                 if not re.fullmatch(r"ISS_Film_[\d_\-]+\.webm", name):
-                    raise kern.Abbruch("Ungültiger Filmname.")
+                    raise kern.Abbruch("Ungültiger Videoname.")
                 FILME.mkdir(exist_ok=True)
                 with open(FILME / name, "ab") as f:
                     f.write(roh)

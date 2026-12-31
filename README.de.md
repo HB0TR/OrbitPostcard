@@ -10,7 +10,7 @@
 
 ![Hauptfenster](docs/fenster.png)
 
-> **Stand:** 0.17.0, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
+> **Stand:** 0.17.1, Testversion. Die letzte Beta ist 0.16.2. Die Version davor liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. Die SSTV-Dekodierung ist bisher mit fremden Aufnahmen und Testsignalen geprüft, ein Bild direkt von der ISS steht noch aus.
 
 ## Module
 
@@ -35,7 +35,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - Mindesthöhe der Überflüge je Standort einstellen
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
-- den Überflug als Film aufnehmen
+- den Überflug als Bildschirmvideo mitfilmen
 - Oberfläche auf Deutsch und Englisch, oben rechts umschaltbar
 
 ## Was du brauchst

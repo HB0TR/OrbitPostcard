@@ -3,6 +3,11 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
 
+0.17.1   31.12.2026   (Testversion)
+  - Nach dem Uebernehmen des Standorts fragt das Programm, ob es das Bergprofil berechnen soll. Danach zeigt es
+    das Ergebnis
+  - "Film vom Ueberflug" heisst jetzt "Bildschirmvideo", der Knopf "Ueberflug mitfilmen"
+
 0.17.0   31.12.2026   (Testversion)
   - Home-Standort auf der Karte anklicken. Alle Berechnungen gehen von diesem Punkt aus, der Locator wird
     mit 10 Stellen angezeigt und laesst sich weiter eintippen. Der genaue Punkt liegt nur im Windows-Profil
