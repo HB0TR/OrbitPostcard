@@ -712,6 +712,8 @@ def aufnahme_faden(art, flug):
         asyncio.run(kern.aufnehmen(ende, bahn, name, melden, stopp, None if aprs else live.ton, frequenz,
                                    live.iq if aprs else None))
         live.aus = True
+        if Z["getrennt"]:
+            setze(getrennt=False, warnung="SDRconnect war am Ende der Aufnahme nicht verbunden.")
         erg = Z["ergebnis"]
         if erg and erg["pegel"] > 99:
             setze(warnung="Der Ton war übersteuert. Die Bilder kommen aus dem Rohsignal.")
