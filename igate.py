@@ -32,6 +32,7 @@ SPERRE = {"TCPIP", "TCPXX", "NOGATE", "RFONLY"}
 version = "0"
 an, ruf, passcode = False, "", ""
 zustand, anzahl, ausgelassen = "aus", 0, 0      # ausgelassen: nach den Regeln nicht weitergegeben
+aus_internet = 0                                # davon kamen so viele schon aus dem Internet
 letzte = deque(maxlen=12)
 anmeldung = ""                                  # Antwort des Servers: laeuft, gueltig, ungueltig, unbekannt
 _laufend, _aenderung = 0, 0                     # Zahl der laufenden APRS-Empfänge, Zähler für neue Angaben
@@ -144,22 +145,36 @@ def empfang(laeuft):
 
 
 def stand():
-    return {"an": an, "ruf": ruf, "code_da": bool(passcode), "zustand": zustand if an else "aus", "anmeldung": anmeldung, "anzahl": anzahl, "ausgelassen": ausgelassen,
+    return {"an": an, "ruf": ruf, "code_da": bool(passcode), "zustand": zustand if an else "aus", "anmeldung": anmeldung, "anzahl": anzahl, "ausgelassen": ausgelassen, "internet": aus_internet,
             "letzte": list(letzte)}
 
 
 def paket(roh):
     """Nimmt einen AX.25-Rahmen ohne Prüfsumme entgegen. Wartet nie."""
-    global ausgelassen
+    global ausgelassen, aus_internet
     if an:
         z = zeile(roh)
         if z:
             _schlange.append((time.monotonic(), z))
         else:
             ausgelassen += 1
+            aus_internet += _vom_internet(roh)
 
 
 # ------------------------------------------------------------------ Regeln
+def _vom_internet(roh):
+    """Trägt der Weg (auch der eines Fremdpakets) TCPIP, TCPXX oder einen q-Eintrag, war das Paket schon im Internet."""
+    i, weg = 0, []
+    while i + 7 <= len(roh) and len(weg) < 10:
+        weg.append(_ruf(roh[i:i + 7])[0])
+        i += 7
+        if roh[i - 1] & 1:
+            break
+    m = re.match(rb"\}[^:>]*>([^:]*):", roh[i + 2:])
+    weg = weg[2:] + (m[1].decode("latin-1").split(",")[1:] if m else [])
+    return any(w.rstrip("*") in ("TCPIP", "TCPXX") or re.match(r"q[A-Z]{2}$", w) for w in weg)
+
+
 def zeile(roh):
     """Macht aus einem Rahmen (Absender, Kopf, Inhalt) für APRS-IS, oder None, wenn er nicht weitergegeben werden darf."""
     adr, i = [], 0

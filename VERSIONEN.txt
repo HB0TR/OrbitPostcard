@@ -3,6 +3,9 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.6.2    01.01.2027
+  - iGate: Die Zeile nennt neu, wie viele Pakete schon aus dem Internet kamen und darum nicht weitergegeben werden
+
 1.6.1    01.01.2027
   - Bei APRS und ADS-B ist rechts mehr Platz fuer die Liste: Ueberschrift "Empfang" und Antenneneingang weg
     (er steht auf dem Knopf), Frequenz und Wasserfall kleiner,
