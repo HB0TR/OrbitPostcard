@@ -48,7 +48,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.5.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.6.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -388,7 +388,7 @@ def sdr_pruefen(wecken=False):
     if not port_offen():
         return "kein_websocket" if sdr_laeuft() else "aus"
     try:
-        with ws_verbinden(kern.ADRESSE, open_timeout=3, max_size=None) as ws:
+        with ws_verbinden(kern.ADRESSE, open_timeout=3, close_timeout=1, max_size=None) as ws:
             def frage(ereignis, name, wert=""):
                 ws.send(json.dumps({"event_type": ereignis, "property": name, "device": "primary", "value": str(wert)}))
             gesetzt = False
@@ -1287,7 +1287,7 @@ def stand():
     z["version"] = VERSION
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
-    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms")}
+    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
         sstv[:] = zeitraum_laden()
@@ -1335,7 +1335,7 @@ def direkt_setzen(neu):
     """Schickt Einstellungen ohne Umweg an SDRconnect, wenn gerade nichts läuft."""
     with direkt_sperre:
         try:
-            with ws_verbinden(kern.ADRESSE, open_timeout=3, max_size=None) as ws:
+            with ws_verbinden(kern.ADRESSE, open_timeout=3, close_timeout=1, max_size=None) as ws:
                 for k, v in neu.items():
                     ws.send(json.dumps({"event_type": "set_property", "property": k, "device": "primary", "value": v}))
                 time.sleep(0.1)
@@ -1561,8 +1561,10 @@ def befehl(name, d):
     elif name == "igate":
         igate.vergessen() if d.get("vergessen") else igate.einstellen(bool(d.get("an")), d.get("ruf"), d.get("passcode"))
     elif name == "zuletzt":
-        erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144")}
-        zuletzt_merken(**{k: str(v)[:12] for k, v in d.items() if v in erlaubt.get(k, ()) or k == "tf"})
+        erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144"),
+                   "filterart": ("", "wetter", "telemetrie", "direkt")}
+        zuletzt_merken(**{k: str(v)[:60 if k == "filter" else 12] for k, v in d.items()
+                          if v in erlaubt.get(k, ()) or k in ("tf", "filter")})
     elif name == "verstaerkung" and d.get("kanal") != "adsb":
         verstaerkung_waehlen(d.get("kanal"), d.get("auto"), d.get("stufe"))
     elif name == "verstaerkung":                   # Schalter und Schieber beim Empfang von ADS-B
@@ -1942,7 +1944,7 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
               update_auto=bool(zuletzt.get("update_auto", True)),
               sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))

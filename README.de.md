@@ -16,7 +16,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.5.1. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.6.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -37,6 +37,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - SSTV im Modus Robot 36 live dekodieren, danach nochmals gründlich auf zwei unabhängigen Wegen
 - APRS (1200 Baud) dekodieren, mit Karte und Export als Text und CSV
 - Wetterdaten und Telemetrie der APRS-Stationen lesbar anzeigen, in metrischen Einheiten
+- APRS-Pakete und Karte nach Rufzeichen, Wetter, Telemetrie oder direkt gehörten Stationen filtern
 - auf Wunsch als APRS-iGate, das nur empfängt, die Pakete an APRS-IS weitergeben
 - ausserhalb der SSTV-Aktionen von selbst auf die APRS-Frequenz der ISS wechseln
 - Berge rund um den Standort aus Geländedaten berechnen und zeigen, wie lange die ISS wirklich frei steht
