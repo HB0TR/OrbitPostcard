@@ -4,9 +4,12 @@
 
 **Postkarten aus der Umlaufbahn.** OrbitPostcard empfängt SSTV-Bilder und APRS-Pakete der Internationalen Raumstation mit einem SDRplay-Empfänger. Das Programm steuert SDRconnect, führt die Frequenz dem Doppler nach, nimmt den Überflug auf und dekodiert die Bilder live, Zeile für Zeile. Ein drittes Modul zeigt Flugzeuge (ADS-B).
 
-![SSTV-Bild der ISS mit drei Besatzungsmitgliedern, Neujahrsgrüssen und den Rufzeichen NA1SS und RS0ISS](docs/iss-2027-01-01.png)
+<p>
+<img src="docs/iss-2027-01-01.png" width="63%" alt="SSTV-Bild der ISS mit drei Besatzungsmitgliedern, Neujahrsgrüssen und den Rufzeichen NA1SS und RS0ISS">
+<a href="docs/ariss-award.jpg"><img src="docs/ariss-award.jpg" width="33%" alt="ARISS SSTV Award Nr. 360295 für HB0TR, Serie 36, mit verschneitem Winterdorf bei Nacht"></a>
+</p>
 
-*Mit OrbitPostcard am 1. Januar 2027 von der ISS empfangen: Bild 6/12 der ARISS-SSTV-Serie 36.*
+*Links: mit OrbitPostcard am 1. Januar 2027 von der ISS empfangen, Bild 6/12 der ARISS-SSTV-Serie 36. Rechts: der ARISS SSTV Award, den HB0TR für die Bilder dieses Überflugs bekommen hat (Nachname abgedeckt, Gestaltung des Diploms: SQ3OOK). Das Diplom bestätigt den Empfang, es ist keine Empfehlung für dieses Programm.*
 
 **Film: Post von der ISS (5:07)**
 

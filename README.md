@@ -4,9 +4,12 @@
 
 **Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. A third module shows aircraft (ADS-B).
 
-![SSTV picture from the ISS with three crew members, New Year greetings and the call signs NA1SS and RS0ISS](docs/iss-2027-01-01.png)
+<p>
+<img src="docs/iss-2027-01-01.png" width="63%" alt="SSTV picture from the ISS with three crew members, New Year greetings and the call signs NA1SS and RS0ISS">
+<a href="docs/ariss-award.jpg"><img src="docs/ariss-award.jpg" width="33%" alt="ARISS SSTV Award no. 360295 for HB0TR, series 36, with a snowy winter village at night"></a>
+</p>
 
-*Received from the ISS with OrbitPostcard on 1 January 2027: picture 6/12 of ARISS SSTV series 36.*
+*Left: received from the ISS with OrbitPostcard on 1 January 2027, picture 6/12 of ARISS SSTV series 36. Right: the ARISS SSTV Award that HB0TR received for the pictures from this pass (surname covered, award design: SQ3OOK). The award confirms the reception, it is not an endorsement of this program.*
 
 ![Main window with mountains on the sky map](docs/window-en.png)
 
