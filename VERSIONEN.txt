@@ -8,12 +8,14 @@ Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
   - Live-Bild: Der Bildanfang wird erst uebernommen, wenn die Startkennung ganz da ist. Vorher war etwa jedes
     zwoelfte Live-Bild verschoben und falsch gefaerbt. Die gespeicherten Bilder waren immer richtig
   - Bilder: Nach dem Hochladen bei ARISS laesst sich ein Bild als eingereicht markieren, dann steht das Datum dabei
+    und das Fenster schliesst sich
   - Einstellungen: Name, Rufzeichen, E-Mail und Antenne fuer ARISS einmal eintragen. Sie liegen neu im
     Windows-Profil und gelten fuer alle Versionen, bisherige Angaben werden uebernommen
   - Tonaufnahmen: Knopf "Loeschen" mit Rueckfrage. Gewaehlt wird, ob auch das Rohsignal weg soll. Die Dateien
     kommen in den Papierkorb, Bilder und Videos bleiben
   - Start auf einem frischen PC: Alle Zusatzpakete werden zuerst installiert, mit sichtbarem Fenster
-  - Stuerzt SDRconnect waehrend der Aufnahme ab, startet das Programm es neu und zeigt das deutlich an
+  - Stuerzt SDRconnect waehrend der Aufnahme ab, startet das Programm es neu und zeigt das deutlich an.
+    Bleibt es beim Schliessen haengen, wird es beendet und neu gestartet
   - Stuerzt das Programm oder der PC waehrend der Aufnahme ab, bleibt die Tondatei bis auf wenige Sekunden lesbar
   - Fehlende Bahndaten: hoechstens alle 15 Minuten ein Versuch bei CelesTrak und eine klare Meldung
   - Meldungen verschwinden, sobald die Eingabe stimmt. Mehrere Meldungen sind verstaendlicher

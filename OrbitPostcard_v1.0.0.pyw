@@ -618,22 +618,48 @@ def modus(hoch_ms):
 rettung = threading.Lock()
 
 
+abriss = 0.0                                       # seit wann die Verbindung während der Aufnahme fehlt
+
+
+def sdr_haengt():
+    """Beendet ein SDRconnect, das beim Schliessen hängen bleibt: erst normal, nach 5 Sekunden hart."""
+    global letzter_start
+    for hart in ([], ["/F"]):
+        for p in sdr_prozesse() or []:
+            print("SDRconnect antwortet nicht mehr, beende es", *hart)
+            subprocess.run(["taskkill", *hart, "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
+        ende = time.monotonic() + 5
+        while sdr_prozesse() and time.monotonic() < ende:
+            time.sleep(0.5)
+    letzter_start = 0.0
+
+
 def sdr_retten():
-    """Startet SDRconnect neu, wenn es während der Aufnahme abgestürzt ist. Läuft es noch, passiert nichts."""
+    """Startet SDRconnect neu, wenn es während der Aufnahme abgestürzt ist oder beim Schliessen hängt.
+    Nimmt es nach kurzer Zeit wieder Verbindungen an, passiert nichts."""
+    global letzter_start
     with rettung:
         try:
-            if not port_offen():
+            pids, gestartet = sdr_prozesse(), time.monotonic() - letzter_start
+            if pids == [] and gestartet > 10:
+                letzter_start = 0.0                # gleich nach dem Start wieder abgestürzt: nicht 30 s warten
+            elif WIN and pids and gestartet > 40 and abriss and time.monotonic() - abriss > 8:
+                sdr_haengt()
+            if not port_offen() and not stopp.is_set():
                 sdr_starten()
         except Exception as e:
             print("SDRconnect neu starten:", repr(e))
 
 
 def melden(art, wert):
+    global abriss
     if art == "status":
         setze(status=wert)
     elif art == "einstellungen":
         setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else None, getrennt=False)
+        abriss = 0.0
     elif art == "getrennt":
+        abriss = abriss or time.monotonic()
         setze(getrennt=True, live=None, warnung="Keine Verbindung zu SDRconnect. Das Programm startet es wenn nötig neu "
                                                 "und nimmt dann weiter auf.")
         if not rettung.locked():
@@ -667,7 +693,12 @@ def melden(art, wert):
                         "beginn": wert["beginn"] and ms(wert["beginn"])})
 
 
+testdauer = 40                                     # Sekunden, für Prüfungen über /api/test verlängerbar
+
+
 def aufnahme_faden(art, flug):
+    global abriss
+    abriss = 0.0
     kern.wach_halten(True)
     live = None
     try:
@@ -700,7 +731,7 @@ def aufnahme_faden(art, flug):
             def bahn(t):
                 return kern.position(sat, t, frequenz)
         else:
-            start, dauer = kern.jetzt(), 40
+            start, dauer = kern.jetzt(), testdauer
             ende, name = start + dt.timedelta(seconds=dauer), "Test"
 
             def bahn(t):
@@ -1202,9 +1233,12 @@ def filme_ordnen(nur=None):
 
 
 def befehl(name, d):
+    global testdauer
     if name == "aufnahme":
         starten("aufnahme", flug_finden(int(d["auf"])))
     elif name in ("test", "vorfuehrung", "antennentest"):
+        if name == "test" and Z["phase"] == "bereit":
+            testdauer = min(300, max(10, int(d.get("dauer") or 40)))
         starten(name)
     elif name == "empfang":
         try:
