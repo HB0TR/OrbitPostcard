@@ -45,7 +45,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 
 - Windows 10 oder 11
 - einen SDRplay-Empfänger und [SDRconnect](https://www.sdrplay.com/) 1.0.12 (mit anderen Versionen nicht geprüft)
-- [Python](https://www.python.org/downloads/) 3.10 oder neuer
+- [Python](https://www.python.org/downloads/) 3.10 oder neuer, die Startdatei kann es für dich installieren
 - Brave, Chrome oder Edge
 - eine Antenne für 2 m und 70 cm
 - für ADS-B eine Antenne für 1090 MHz, für den Anfang ein senkrechter Draht von 6,9 cm
@@ -53,7 +53,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 ## Starten
 
 1. Ordner herunterladen: oben auf **Code**, dann **Download ZIP**, und entpacken.
-2. `OrbitPostcard.pyw` doppelklicken. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
+2. `Start_OrbitPostcard.bat` doppelklicken. Fehlt Python, fragt die Datei zuerst nach und installiert es dann mit winget, dem Paketmanager von Windows. Warnt Windows vor einer heruntergeladenen Datei, wähle «Weitere Informationen» und «Trotzdem ausführen» oder «Ausführen». Ist Python schon installiert, geht auch ein Doppelklick auf `OrbitPostcard.pyw`. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
 3. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
 4. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Überflug auswählen und **Automatische Aufnahme einschalten**.
@@ -84,6 +84,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 
 | Datei | Aufgabe |
 |---|---|
+| `Start_OrbitPostcard.bat` | prüft, ob Python da ist, installiert es auf Wunsch und startet das Programm |
 | `OrbitPostcard.pyw` | startet die neueste Version im Ordner |
 | `OrbitPostcard_v….pyw` | Hauptprogramm und lokaler Webserver |
 | `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |

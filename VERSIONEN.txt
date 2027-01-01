@@ -1,7 +1,7 @@
 OrbitPostcard - Versionen
 
 Die Nummer steht oben im Fenster und im Dateinamen.
-Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
+Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
 1.0.0    01.01.2027
   - Erste echte Bilder von der ISS empfangen: Ueberflug vom 1.1.2027, zwei vollstaendige Bilder
@@ -13,6 +13,8 @@ Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
     Windows-Profil und gelten fuer alle Versionen, bisherige Angaben werden uebernommen
   - Tonaufnahmen: Knopf "Loeschen" mit Rueckfrage. Gewaehlt wird, ob auch das Rohsignal weg soll. Die Dateien
     kommen in den Papierkorb, Bilder und Videos bleiben
+  - Neue Startdatei Start_OrbitPostcard.bat: Fehlt Python, installiert sie es nach Rueckfrage und startet dann
+    das Programm
   - Start auf einem frischen PC: Alle Zusatzpakete werden zuerst installiert, mit sichtbarem Fenster
   - Stuerzt SDRconnect waehrend der Aufnahme ab, startet das Programm es neu und zeigt das deutlich an.
     Bleibt es beim Schliessen haengen, wird es beendet und neu gestartet

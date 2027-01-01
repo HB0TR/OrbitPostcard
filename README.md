@@ -45,7 +45,7 @@ Choose the module at the top of the window. It remembers your last settings.
 
 - Windows 10 or 11
 - an SDRplay receiver and [SDRconnect](https://www.sdrplay.com/) 1.0.12 (other versions untested)
-- [Python](https://www.python.org/downloads/) 3.10 or newer
+- [Python](https://www.python.org/downloads/) 3.10 or newer, the start file can install it for you
 - Brave, Chrome or Edge
 - a 2 m / 70 cm antenna
 - for ADS-B an antenna for 1090 MHz, a vertical 6.9 cm wire is enough to start with
@@ -53,7 +53,7 @@ Choose the module at the top of the window. It remembers your last settings.
 ## Getting started
 
 1. Click **Code**, then **Download ZIP**, and unpack it.
-2. Double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
+2. Double-click `Start_OrbitPostcard.bat`. If Python is missing, it asks first and then installs it with winget, the package manager of Windows. Windows may warn you about a downloaded file, in that case choose “More info” and “Run anyway” or “Run”. If Python is already installed, you can also double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
 3. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
 4. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 5. Pick a pass and click **Enable automatic recording**.
@@ -82,6 +82,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 
 | File | Purpose |
 |---|---|
+| `Start_OrbitPostcard.bat` | checks for Python, installs it if you agree, and starts the program |
 | `OrbitPostcard.pyw` | starts the newest version in the folder |
 | `OrbitPostcard_v….pyw` | main program and local web server |
 | `pakete.py` | installs missing Python packages on first start |
