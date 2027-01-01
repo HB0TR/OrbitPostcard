@@ -16,7 +16,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.1.2. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
+> **Status:** 1.2.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
@@ -77,7 +77,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 
 - The program is **receive only** and never transmits.
 - The window is a page on your own computer (`127.0.0.1`) and cannot be reached from outside.
-- Internet is used for orbital data (CelesTrak), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- Internet is used for orbital data (CelesTrak), the check for a newer version (GitHub, installed only when you click “Update now”), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
 - Your exact home location is stored only in your Windows profile (`AppData\Local\OrbitPostcard`), not in the program folder. Recordings and ARISS details contain only the 6-character locator. Terrain data is downloaded as whole 1° tiles, so the server never sees the exact point.
 - ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - Raw IQ takes about 1 MB per second, roughly 700 MB per pass.
@@ -92,6 +92,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `pakete.py` | installs missing Python packages on first start |
 | `iss_kern.py` | orbit, Doppler, SDRconnect control, FM receiver |
 | `ariss_formular.py` | fills in the ARISS image form, never sends it |
+| `aktualisieren.py` | installs a newer version after a click |
 | `film_fenster.py` | films the pass in an invisible browser window |
 | `sstv_dekoder.py` | Robot 36 decoder |
 | `aprs_dekoder.py` | APRS decoder |

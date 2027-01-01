@@ -38,6 +38,7 @@ import film_index
 import gelaende
 import iss_kern as kern
 import adsblol
+import aktualisieren
 import flugdaten
 import modul_adsb
 import numpy as np
@@ -45,7 +46,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.1.2"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.2.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -71,7 +72,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "filmen": False, "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "filmen": False, "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
@@ -880,10 +881,10 @@ def empfang_faden(mhz):
         aprs = AprsFaden(kanal) if kanal else None
         setze(live=None, warnung=None, frequenz=mhz, **({} if aprs else {"aprs": None}))
         asyncio.run(kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
-        setze(status="Empfangstest beendet")
+        setze(status="Empfang beendet")
     except Exception as e:
         traceback.print_exc()
-        setze(warnung=f"Empfangstest: {e}", status="")
+        setze(warnung=f"Empfang: {e}", status="")
     finally:
         if aprs:
             aprs.aus = True
@@ -948,6 +949,8 @@ def starten(art, flug=None):
         while Z["phase"] != "bereit" and time.monotonic() < ende:
             time.sleep(0.1)
     with sperre:
+        if Z["update"].get("laeuft") == "start":
+            raise kern.Abbruch("Die neue Version startet gerade. Bitte einen Moment warten.")
         if Z["phase"] != "bereit":
             raise kern.Abbruch("Es läuft schon etwas. Zuerst stoppen.")
         Z["phase"] = "wartet" if art == "aufnahme" else art
@@ -1188,7 +1191,7 @@ def stand():
     z["version"] = VERSION
     z["adsb_auto"] = modul_adsb.auto
     z["senden"] = adsblol.stand()
-    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf")}
+    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
         sstv[:] = zeitraum_laden()
@@ -1270,6 +1273,78 @@ def filme_ordnen(nur=None):
                 print("Film:", f.name, repr(e))
 
 
+UPDATE_URL = os.environ.get("ISS_UPDATE_URL") or "https://raw.githubusercontent.com/HB0TR/OrbitPostcard/main/VERSIONEN.txt"
+
+
+def update_pruefen():
+    """Liest die oberste Nummer aus VERSIONEN.txt auf GitHub. Lädt und installiert nichts."""
+    def nummer(t):
+        return tuple(int(n) for n in t.split("."))
+    try:
+        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "OrbitPostcard"})
+        with urllib.request.urlopen(req, timeout=8) as a:
+            m = re.search(r"^(\d+\.\d+\.\d+)\s", a.read(20_000).decode("utf-8", "replace"), re.M)
+        if m:
+            setze(update={"geprueft": True, "neu": m[1] if nummer(m[1]) > nummer(VERSION) else None})
+    except Exception as e:                         # ohne Internet geht alles andere weiter
+        print("Update-Prüfung:", repr(e))
+
+
+def update_waechter():
+    """Kurz nach dem Start und danach zweimal am Tag, nie während einer Aufnahme. Ohne Antwort später nochmals."""
+    time.sleep(5)
+    while True:
+        while Z["phase"] not in ("bereit", "wartet", "empfang") or Z["update"].get("laeuft"):
+            time.sleep(5)
+        setze(update={"geprueft": False, "neu": Z["update"]["neu"]})
+        update_pruefen()
+        time.sleep(12 * 3600 if Z["update"]["geprueft"] else 900)
+
+
+def selbst_aktualisieren():
+    """Lädt die neuere Fassung, setzt sie ein und startet sie. Sie löst dieses Programm selbst ab."""
+    neu = Z["update"]["neu"]
+    if not neu:
+        raise kern.Abbruch("Du hast die neueste Version.")
+    if (ORDNER / ".git").exists():
+        raise kern.Abbruch("Dieser Ordner gehört zu git. Bitte dort aktualisieren.")
+    with sperre:
+        if Z["update"].get("laeuft"):
+            return
+        if Z["phase"] not in ("bereit", "empfang") or Z["dekodiert"] or Z["film"]:
+            raise kern.Abbruch("Das geht erst, wenn keine Aufnahme läuft oder eingeschaltet ist.")
+        Z["update"] = {**Z["update"], "laeuft": "laden"}
+
+    def lauf():
+        ablage = kern.DATEN / "update"
+        fehler = None
+        try:
+            namen = aktualisieren.laden(neu, ablage)
+            if Z["phase"] not in ("bereit", "empfang") or Z["dekodiert"] or Z["film"]:
+                raise aktualisieren.Fehler("Inzwischen läuft eine Aufnahme. Bitte später nochmals aktualisieren.")
+            setze(update={**Z["update"], "laeuft": "start"})
+            zurueck = aktualisieren.einsetzen(ORDNER, ablage, namen, VERSION)
+            try:
+                p = subprocess.Popen([sys.executable, str(ORDNER / "OrbitPostcard.pyw")], cwd=ORDNER, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                ende = time.monotonic() + 60       # so lange hat sie Zeit, dieses Programm zu beenden
+                while p.poll() is None and time.monotonic() < ende:
+                    time.sleep(0.5)
+                if p.poll() is None:
+                    p.kill()
+            except OSError as e:
+                print("Update:", repr(e))
+            zurueck()                              # wer hier noch läuft, wurde nicht abgelöst
+            fehler = "Die neue Version ist nicht gestartet. Die bisherige bleibt."
+        except aktualisieren.Fehler as e:
+            fehler = str(e)
+        except Exception as e:
+            traceback.print_exc()
+            fehler = "Das Update ist fehlgeschlagen. Die bisherige Version bleibt."
+        setze(update={"geprueft": True, "neu": neu}, warnung=fehler)
+    threading.Thread(target=lauf, daemon=True).start()
+
+
 FILM_PROFIL = kern.DATEN / "film_browser"
 
 
@@ -1305,13 +1380,13 @@ def mitfilmen(d):
     with sperre:
         if Z["film"]:
             return
-        Z["film"] = meiner = {"bereit": False, "ende": False, "name": "", "nr": time.time()}
+        Z["film"] = meiner = {"bereit": False, "ende": False, "name": "", "nr": str(time.time_ns())}
     frage = urlencode({k: str(d.get(k) or "")[:200] for k in ("sprache", "ls_an", "ls_url")})
 
     def lauf():
         fehler = False
         try:
-            p = film_fenster.oeffnen(exe, FILM_PROFIL, f"http://127.0.0.1:{PORT}/?film=1&{frage}")
+            p = film_fenster.oeffnen(exe, FILM_PROFIL, f"http://127.0.0.1:{PORT}/?film=1&nr={meiner['nr']}&{frage}")
             start = time.monotonic()
             ende = None
             while True:
@@ -1333,17 +1408,24 @@ def mitfilmen(d):
         if fehler:
             print("Mitfilmen: Der unsichtbare Browser ist ausgefallen.")
             setze(film=None, film_alt=True,
-                  warnung="Das Mitfilmen ist ausgefallen. Mit «Überflug mitfilmen» geht es nochmals, dann mit Rückfrage des Browsers.")
+                  warnung="Das Mitfilmen ist ausgefallen. Mit dem Schalter unter «Einstellungen» geht es nochmals, dann mit Rückfrage des Browsers.")
         else:
             setze(film=None)
     threading.Thread(target=lauf, daemon=True).start()
 
 
 def film_stand(d):
-    """Meldungen der unsichtbaren Seite."""
+    """Meldungen der unsichtbaren Seite. Eine übrig gebliebene Seite von früher hat eine andere Nummer und zählt nicht."""
+    if not Z["film"] or str(d.get("nr")) != Z["film"]["nr"]:
+        return
+    if d.get("da"):                                # vor der Aufnahme: muss vorne und allein sein
+        try:
+            film_fenster.allein_zeigen(FILM_PROFIL, Z["film"]["nr"])
+        except Exception as e:
+            print("Mitfilmen, Seiten:", repr(e))
     if "innen" in d:
         try:
-            film_fenster.groesse_setzen(FILM_PROFIL, [int(x) for x in d["innen"]])
+            film_fenster.groesse_setzen(FILM_PROFIL, str(d.get("nr")), [int(x) for x in d["innen"]])
         except Exception as e:                     # dann bleibt die Grösse, wie sie ist
             print("Mitfilmen, Grösse:", repr(e))
     if d.get("name"):
@@ -1372,11 +1454,11 @@ def befehl(name, d):
     elif name == "senden":
         adsblol.schalten(bool(d.get("an")), bool(d.get("ja")))
     elif name == "zuletzt":
-        erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle")}
+        erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144")}
         zuletzt_merken(**{k: str(v)[:12] for k, v in d.items() if v in erlaubt.get(k, ()) or k == "tf"})
     elif name == "adsbverstaerkung":               # Schalter und Schieber beim Empfang
         if not adsb_an():
-            raise kern.Abbruch("Bitte zuerst ADS-B einschalten.")
+            raise kern.Abbruch("Bitte zuerst den Empfang starten.")
         if d.get("auto"):
             modul_adsb.automatik(True)
         else:
@@ -1409,6 +1491,8 @@ def befehl(name, d):
         if "an" in d:
             r.an = bool(d["an"])
         SPERRE_DATEI.write_text(json.dumps({"an": r.an}), encoding="utf-8")
+    elif name == "aktualisieren":
+        selbst_aktualisieren()
     elif name == "mitfilmen":
         if d.get("an") and browser() is None:
             setze(film_alt=True)                   # das Fenster filmt sich selbst, mit Rückfrage
@@ -1743,7 +1827,7 @@ def main():
     adsblol.laden()
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "piep", "aufnahme", "filmen", "filmwahl") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")))
     except (OSError, ValueError, AttributeError, TypeError):
         pass
@@ -1773,6 +1857,7 @@ def main():
     threading.Thread(target=anfang, daemon=True).start()
     threading.Thread(target=schluss_waechter, daemon=True).start()
     threading.Thread(target=film_waechter, daemon=True).start()
+    threading.Thread(target=update_waechter, daemon=True).start()
     threading.Thread(target=filme_ordnen, daemon=True).start()
     fenster_oeffnen()
     print(f"OrbitPostcard {VERSION} läuft auf Port", PORT)

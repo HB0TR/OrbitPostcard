@@ -3,6 +3,17 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.2.0    01.01.2027
+  - Beim Waehlen von SSTV, APRS oder ADS-B startet der Empfang von selbst. Eine Aufnahme hat immer Vorrang
+  - Ein Knopf "Empfang starten" oder "Empfang stoppen" statt "Empfang testen", in allen Modulen gleich
+  - APRS: Umschalter zwischen "APRS ISS" (437,825 MHz) und "APRS 144.800", die letzte Wahl bleibt gemerkt
+  - Mitfilmen: Ab dem zweiten Mal konnten zwei Videos entstehen, eines davon defekt. Behoben
+  - Einstellungen: Der Schalter fuer adsb.lol nennt neu das Modul ADS-B, und der fuers Mitfilmen heisst neu
+    "Programmfenster beim Ueberflug als Video aufnehmen"
+  - Nach dem Start schaut das Programm auf GitHub nach, ob es eine neuere Version gibt, und zeigt dann einen Hinweis
+    mit Link. "Jetzt aktualisieren" laedt sie, setzt sie ein und startet sie. Die bisherigen Programmdateien kommen
+    nach _OLD, Einstellungen und Aufnahmen bleiben. Ohne Klick aendert sich nichts
+
 1.1.2    01.01.2027
   - Einstellungen: neues Kaestchen "Schalter" mit Schiebeschaltern fuer automatische Aufnahme, Mitfilmen, Piepton,
     NASA-Livestream, Rauschsperre und das Senden an adsb.lol

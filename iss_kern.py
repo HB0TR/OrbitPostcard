@@ -521,7 +521,7 @@ async def mithoeren(frequenz, melden, stopp, iq_hook=None):
             await empfaenger_melden(sdr, melden)
             sdr.spek_mitte, sdr.iq_hook = frequenz, iq_hook
             await sdr.senden("iq_stream_enable", "true")
-            melden("status", "Empfangstest läuft, es wird nichts gespeichert")
+            melden("status", "Empfang läuft, es wird nichts gespeichert")
             while not stopp.is_set() and not empf.done():
                 await auftraege_erledigen(sdr, melden)
                 await sdr.uebersteuerung(melden)

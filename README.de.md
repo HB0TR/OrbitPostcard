@@ -16,7 +16,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.1.2. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.2.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -79,7 +79,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 
 - Das Programm **empfängt nur** und sendet nie.
 - Das Fenster ist eine Seite auf deinem eigenen Computer (`127.0.0.1`) und von aussen nicht erreichbar.
-- Internet braucht es für die Bahndaten (CelesTrak), die Kartenbilder (OpenStreetMap), die Geländedaten (einmal, rund 100 MB, Copernicus DEM bei AWS Open Data), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
+- Internet braucht es für die Bahndaten (CelesTrak), den Vergleich mit der neuesten Version (GitHub, installiert wird nur nach einem Klick auf «Jetzt aktualisieren»), die Kartenbilder (OpenStreetMap), die Geländedaten (einmal, rund 100 MB, Copernicus DEM bei AWS Open Data), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
 - Dein genauer Home-Standort liegt nur in deinem Windows-Profil (`AppData\Local\OrbitPostcard`), nicht im Programmordner. Aufnahmen und die Angaben für ARISS enthalten nur den 6-stelligen Locator. Geländedaten werden als ganze Kacheln von 1° geladen, der Server sieht den genauen Punkt also nie.
 - ADS-B kann die empfangenen Meldungen an das offene Netzwerk [adsb.lol](https://www.adsb.lol) senden. Das ist aus, bis du es einschaltest. Standort, Name und Rufzeichen werden nicht gesendet, aber adsb.lol sieht deine Internetadresse, und die Flugzeuge verraten ungefähr deine Gegend. Die Daten sind dann unter CC0 frei.
 - Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 700 MB pro Überflug.
@@ -94,6 +94,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 | `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |
 | `iss_kern.py` | Bahn, Doppler, Steuerung von SDRconnect, FM-Empfänger |
 | `ariss_formular.py` | füllt das Bilderformular von ARISS aus, schickt es nie ab |
+| `aktualisieren.py` | setzt nach einem Klick eine neuere Version ein |
 | `film_fenster.py` | filmt den Überflug in einem unsichtbaren Browserfenster |
 | `sstv_dekoder.py` | Robot-36-Dekoder |
 | `aprs_dekoder.py` | APRS-Dekoder |
