@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.8.1    01.01.2027
+  - Die Seite "Live" sagt, dass nach diesem Ueberflug von selbst der naechste folgt ("Alle Ueberfluege aufnehmen")
+  - Wartet das Programm auf einen SSTV-Ueberflug, steht rechts das Bild statt der alten APRS-Liste
+
 1.8.0    01.01.2027
   Aus dem Testbericht zu 1.6.2:
   - Die eingestellte SSTV-Frequenz gilt auch fuer die Aufnahme.
