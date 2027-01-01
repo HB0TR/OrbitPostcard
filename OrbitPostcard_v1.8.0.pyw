@@ -46,10 +46,11 @@ import modul_adsb
 import sdr_suche
 import numpy as np
 import sstv_dekoder as dek
+from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.7.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.8.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -127,12 +128,12 @@ def zeitraum_laden():
 
 
 sstv = []                    # Zeitraum mit Bildern: [von, bis] in ms
-iss_lage, iss_zeit = None, 0.0
+iss_lage, iss_zeit, iss_fehler = None, 0.0, ""
 
 
 def iss_jetzt():
     """Höhe, Geschwindigkeit und Entfernung der ISS, höchstens einmal pro Sekunde gerechnet."""
-    global iss_lage, iss_zeit
+    global iss_lage, iss_zeit, iss_fehler
     if time.monotonic() - iss_zeit > 1 and fluege_zeit:
         iss_zeit = time.monotonic()
         try:
@@ -140,7 +141,9 @@ def iss_jetzt():
             iss_lage = {"hoehe": round(h), "kmh": round(v), "fern": round(d)}
         except Exception as e:
             iss_lage = None
-            print("ISS-Lage:", repr(e))
+            if repr(e) != iss_fehler:              # sonst käme jede Sekunde eine Zeile ins Protokoll
+                iss_fehler = repr(e)
+                print("ISS-Lage:", iss_fehler)
     return iss_lage
 
 
@@ -447,7 +450,7 @@ def schluss_waechter():
         time.sleep(1)
         zu = not leitungen and fenster_zu and time.time() - fenster_zu > 6
         verwaist = not leitungen and time.time() - letzter_abruf > 300
-        if (zu or verwaist) and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
+        if (zu or verwaist) and not naechster_flug() and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
             stopp.set()
             time.sleep(1.5)
             if leitungen:                          # inzwischen wieder geöffnet: weiterlaufen
@@ -481,7 +484,12 @@ def sdr_ort_lernen():
 def waechter():
     seit = time.time()
     doppelt, gelernt = 0.0, False
+    nachholen = time.monotonic() + 20
     while True:
+        serie_weiter()
+        if time.monotonic() > nachholen:
+            nachholen = time.monotonic() + 60
+            threading.Thread(target=liegengebliebenes, daemon=True).start()
         if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
             frisch = time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40
             s = sdr_pruefen(wecken=frisch and Z["von_selbst"] and Z["phase"] == "bereit")
@@ -701,11 +709,107 @@ def modus(hoch_ms):
     return "sstv" if sstv[0] <= hoch_ms <= sstv[1] else "aprs"
 
 
+def mhz_lesen(text):
+    """Frequenz aus einem Eingabefeld, None wenn sie nicht brauchbar ist."""
+    try:
+        mhz = float(str(text).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return mhz if 1 <= mhz <= 2000 else None
+
+
+MB_JE_UEBERFLUG = 900
+letzter_flug = 0              # Aufgang des Überflugs, der zuletzt aufgenommen wurde (ms)
+speicher_text = None          # Warnung, wenn der Platz auf der Festplatte knapp ist
+
+
+def naechster_flug():
+    """Der nächste Überflug für «Alle Überflüge aufnehmen», None wenn keiner kommt oder der Schalter aus ist."""
+    wahl = zuletzt.get("alle")
+    if not wahl:
+        return None
+    with sperre:
+        liste = list(fluege)
+    return next((f for f in liste if f[2] > kern.jetzt() and ms(f[0]) > letzter_flug + 180_000
+                 and (wahl == "alle" or modus(ms(f[1][0])) == "sstv")), None)
+
+
+def begleitdatei(wert, info):
+    """Schreibt die Angaben schon beim Beginn. Mit «offen» erkennt der nächste Start eine abgebrochene Aufnahme."""
+    try:
+        wert["ton"].with_suffix(".json").write_text(json.dumps({
+            **info, "beginn_utc_ms": ms(wert["beginn"]), "offen": True, "iq": wert["iq"] and wert["iq"].name}), encoding="utf-8")
+    except OSError as e:
+        print("Begleitdatei:", repr(e))
+
+
+def liegengebliebenes():
+    """Dekodiert Aufnahmen, die ein Absturz des Programms unterbrochen hat. Nie kurz vor oder während einer Aufnahme."""
+    if Z["phase"] not in ("bereit", "empfang", "wartet") or Z["dekodiert"] \
+            or Z["phase"] == "wartet" and Z["ueberflug"] - time.time() * 1000 < 900_000:
+        return
+    for d in sorted(kern.AUFNAHMEN.glob("ISS_*_Ton.json")):
+        try:
+            info = json.loads(d.read_text(encoding="utf-8"))
+            if not info.pop("offen", False):
+                continue
+            iq = info.pop("iq", None)
+            d.write_text(json.dumps(info), encoding="utf-8")       # auch bei einem Fehler nur einmal versuchen
+            ton = d.with_suffix(".wav")
+            if not ton.exists():
+                continue
+            print("Unterbrochene Aufnahme wird dekodiert:", ton.name)
+            kern.kopf_richten(ton)
+            neu = dekodieren(ton)
+            roh = iq and kern.AUFNAHMEN / iq
+            if roh and roh.exists() and roh.stat().st_size > 1e6:
+                kern.kopf_richten(roh)
+                sat = kern.satellit()
+                aus_rohsignal(roh, lambda t: kern.position(sat, t, round(info["mhz"] * 1e6)), info, neu)
+        except Exception as e:
+            print("Unterbrochene Aufnahme:", d.name, repr(e))
+        return                                     # eine nach der anderen
+
+
+def speicher_pruefen(anzahl=1):
+    """Prüft den Platz auf der Festplatte. False, wenn das Rohsignal nicht mehr sicher Platz hat."""
+    global speicher_text
+    try:
+        kern.AUFNAHMEN.mkdir(exist_ok=True)
+        frei = shutil.disk_usage(kern.AUFNAHMEN).free / 1e6
+    except OSError as e:
+        print("Speicher:", repr(e))
+        return True
+    reicht = int(max(0, frei - 1000) // MB_JE_UEBERFLUG)
+    speicher_text = None
+    if not reicht:
+        speicher_text = f"Nur noch {frei / 1000:.1f} GB frei. Aufgenommen wird der Ton, aber kein Rohsignal. Bitte alte Aufnahmen löschen."
+    elif reicht < max(3, anzahl):
+        speicher_text = f"Nur noch {frei / 1000:.1f} GB frei, das reicht für etwa {reicht} {'Überflug' if reicht == 1 else 'Überflüge'}. Bitte alte Aufnahmen löschen."
+    return bool(reicht)
+
+
+def serie_weiter():
+    """Schaltet die Aufnahme für den nächsten Überflug ein, solange «Alle Überflüge aufnehmen» eingeschaltet ist."""
+    if Z["phase"] in ("bereit", "empfang") and not Z["dekodiert"] and not neustart.is_set() and (flug := naechster_flug()):
+        try:
+            starten("aufnahme", flug)
+        except kern.Abbruch as e:
+            print("Nächster Überflug:", e)
+
+
+def sstv_hz():
+    """Die eingestellte SSTV-Frequenz, sie gilt beim Mithören und bei der Aufnahme."""
+    mhz = mhz_lesen(zuletzt.get("tf") or "")
+    return round(mhz * 1e6) if mhz else kern.FREQUENZ_HZ
+
+
 # ------------------------------------------------------------------ Aufnahme
 rettung = threading.Lock()
 
 
-abriss = 0.0                                       # seit wann die Verbindung während der Aufnahme fehlt
+abriss = 0.0                                       # seit wann die Verbindung fehlt
+beendet_wegen = None                               # für diesen Abriss wurde SDRconnect schon beendet
 
 
 def sdr_haengt():
@@ -722,15 +826,17 @@ def sdr_haengt():
 
 
 def sdr_retten():
-    """Startet SDRconnect neu, wenn es während der Aufnahme abgestürzt ist oder beim Schliessen hängt.
+    """Startet SDRconnect neu, wenn es während des Empfangs abgestürzt ist oder beim Schliessen hängt.
     Nimmt es nach kurzer Zeit wieder Verbindungen an, passiert nichts."""
-    global letzter_start
+    global letzter_start, beendet_wegen
     with rettung:
         try:
             pids, gestartet = sdr_prozesse(), time.monotonic() - letzter_start
             if pids == [] and gestartet > 10:
                 letzter_start = 0.0                # gleich nach dem Start wieder abgestürzt: nicht 30 s warten
-            elif WIN and pids and gestartet > 40 and abriss and time.monotonic() - abriss > 8:
+            elif WIN and pids and gestartet > 40 and abriss and time.monotonic() - abriss > 8 \
+                    and (Z["phase"] != "empfang" or beendet_wegen != abriss):
+                beendet_wegen = abriss             # beim Mithören nur einmal, etwa wenn der Empfänger ausgesteckt ist
                 sdr_haengt()
             if not port_offen() and not stopp.is_set():
                 sdr_starten()
@@ -743,12 +849,14 @@ def melden(art, wert):
     if art == "status":
         setze(status=wert)
     elif art == "einstellungen":
-        setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else None, getrennt=False)
-        abriss = 0.0
+        setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else speicher_text if Z["phase"] == "aufnahme" else None)
+        if Z["phase"] != "empfang":                # beim Mithören zählen erst wieder Daten
+            setze(getrennt=False)
+            abriss = 0.0
     elif art == "getrennt":
         abriss = abriss or time.monotonic()
         setze(getrennt=True, live=None, warnung="Keine Verbindung zu SDRconnect. Das Programm startet es wenn nötig neu "
-                                                "und nimmt dann weiter auf.")
+                                                "und " + ("empfängt" if Z["phase"] == "empfang" else "nimmt") + " dann weiter" + ("." if Z["phase"] == "empfang" else " auf."))
         if not rettung.locked():
             threading.Thread(target=sdr_retten, daemon=True).start()
     elif art == "empfaenger":
@@ -768,6 +876,9 @@ def melden(art, wert):
             e.update({f: w for f, (w, bis) in frisch.items() if time.monotonic() < bis})
             Z["empfaenger"] = e
     elif art == "live":
+        if Z["getrennt"] and Z["phase"] == "empfang":
+            abriss = 0.0
+            setze(getrennt=False, warnung=None)
         for k in ("signal", "snr"):
             try:
                 wert[k] = round(float(wert[k]), 1)
@@ -784,23 +895,29 @@ def melden(art, wert):
 testdauer = 40                                     # Sekunden, für Prüfungen über /api/test verlängerbar
 
 
+def wartetext():
+    return "Wartet auf diesen Überflug. " + ("Danach folgt von selbst der nächste." if zuletzt.get("alle")
+                                             else "Danach schaltet sich die Aufnahme wieder aus.")
+
+
 def aufnahme_faden(art, flug):
-    global abriss
-    abriss = 0.0
+    global abriss, letzter_flug
+    abriss, roh = 0.0, True
     kern.wach_halten(True)
     live = None
     try:
         with sperre:
             verlauf.clear()
         setze(ergebnis=None, live=None, livebild=None, warnung=None, aprs=None, getrennt=False)
-        frequenz, aprs = kern.FREQUENZ_HZ, False
+        frequenz, aprs = sstv_hz(), False
         if art == "aufnahme":
             auf, hoch, ab = flug
             aprs = modus(ms(hoch[0])) == "aprs"
             if aprs:
                 frequenz = kern.APRS_HZ
             sat = kern.satellit()
-            setze(phase="wartet", status="Wartet auf diesen Überflug. Danach schaltet sich die Aufnahme wieder aus.", ueberflug=ms(auf))
+            setze(phase="wartet", status=wartetext(), ueberflug=ms(auf),
+                  frequenz=frequenz / 1e6)
             zuletzt_merken(aufnahme=ms(auf))
             threading.Thread(target=countdown, args=(auf,), daemon=True).start()
             beginn = auf - dt.timedelta(seconds=kern.VORLAUF_S)
@@ -814,6 +931,10 @@ def aufnahme_faden(art, flug):
                         setze(warnung=str(e))
                 if stopp.wait(min(rest, 1)):
                     return
+            letzter_flug = ms(auf)
+            roh = speicher_pruefen()
+            if not aprs:
+                frequenz = sstv_hz()               # vielleicht während des Wartens geändert
             ende, name = ab + dt.timedelta(seconds=kern.NACHLAUF_S), "ISS-APRS" if aprs else "ISS"
 
             def bahn(t):
@@ -825,12 +946,21 @@ def aufnahme_faden(art, flug):
             def bahn(t):
                 x = min(1, max(0, (t - start).total_seconds() / dauer))
                 return 87 * math.sin(math.pi * x), 243.0 if x < .5 else 65.0, \
-                    kern.FREQUENZ_HZ + 10_000 * math.cos(math.pi * x)
+                    frequenz + 10_000 * math.cos(math.pi * x)
         verstaerkung_anwenden(frequenz / 1e6)
         setze(phase=art, status="Verbinde mit SDRconnect ...", frequenz=frequenz / 1e6)
+        info = {"art": name, "locator": kern.feld(), "mhz": frequenz / 1e6}
+        if flug:
+            info |= {"aufgang": ms(flug[0]), "untergang": ms(flug[2]), "max_hoehe": round(float(flug[1][1]))}
+
+        def berichten(was, wert):
+            if was != "begonnen":
+                melden(was, wert)
+            elif name == "ISS":
+                begleitdatei(wert, info)
         live = AprsFaden("APRS-ISS") if aprs else LiveFaden(48000, name)
-        asyncio.run(kern.aufnehmen(ende, bahn, name, melden, stopp, None if aprs else live.ton, frequenz,
-                                   live.iq if aprs else None))
+        asyncio.run(kern.aufnehmen(ende, bahn, name, berichten, stopp, None if aprs else live.ton, frequenz,
+                                   live.iq if aprs else None, roh))
         live.aus = True
         if Z["getrennt"]:
             setze(getrennt=False, warnung="SDRconnect war am Ende der Aufnahme nicht verbunden.")
@@ -842,10 +972,8 @@ def aufnahme_faden(art, flug):
             setze(status=f"Überflug vorbei, {live.nr} APRS-Pakete empfangen")
             return
         if erg and (erg["ton"] or erg["iq"]):
-            info = {"art": name, "beginn_utc_ms": erg["beginn"], "locator": kern.feld(),
-                    "signal_max": max((s for _, s, _ in verlauf if s is not None), default=None)}
-            if flug:
-                info |= {"aufgang": ms(flug[0]), "untergang": ms(flug[2]), "max_hoehe": round(float(flug[1][1]))}
+            info |= {"beginn_utc_ms": erg["beginn"],
+                     "signal_max": max((s for _, s, _ in verlauf if s is not None), default=None)}
             setze(phase="dekodieren", status="Aufnahme beendet, dekodiere die Bilder ...")
             neu = []
             if erg["ton"]:
@@ -864,7 +992,7 @@ def aufnahme_faden(art, flug):
         kern.wach_halten(False)
         if art == "aufnahme":
             zuletzt_merken(aufnahme=None)
-        setze(phase="bereit", ueberflug=None, wieder=False, frequenz=kern.FREQUENZ_HZ / 1e6)
+        setze(phase="bereit", ueberflug=None, wieder=False, frequenz=sstv_hz() / 1e6)
         if stopp.is_set():
             setze(status="Gestoppt")
 
@@ -878,7 +1006,8 @@ def aus_rohsignal(iq, bahn, info, schon):
         setze(dekodiert={"datei": iq.name, "prozent": 0}, status="Gegenprobe mit dem Rohsignal ...")
         t0 = time.monotonic()
         kern.iq_zu_ton(iq, ziel, lambda s: float(bahn(start + dt.timedelta(seconds=s))[2]),
-                       fortschritt=lambda p: setze(dekodiert={"datei": iq.name, "prozent": round(100 * p)}))
+                       fortschritt=lambda p: setze(dekodiert={"datei": iq.name, "prozent": round(100 * p)}),
+                       mitte=round(info["mhz"] * 1e6) - 50_000)
         print(f"Rohsignal demoduliert in {time.monotonic() - t0:.0f} s")
         ziel.with_suffix(".json").write_text(json.dumps({**info, "weg": "Rohsignal"}), encoding="utf-8")
     except Exception as e:
@@ -967,6 +1096,32 @@ def wuensche_sichern():
         print("Einstellungen:", e)
 
 
+def weiter_hoeren(los):
+    """Hört zu, bis gestoppt wird. Reisst die Verbindung ab oder kommen keine Daten mehr, zeigt es das an und
+    versucht es weiter. Klappt es von Anfang an nicht, kommt der Fehler zurück."""
+    lief = False
+    try:
+        while True:
+            try:
+                return asyncio.run(los())
+            except (kern.Abbruch, OSError, asyncio.TimeoutError, WebSocketException) as e:
+                lief = lief or bool(Z["live"])
+                if stopp.is_set():
+                    return
+                if not lief:
+                    raise
+                print("Empfang unterbrochen:", repr(e))
+                melden("getrennt", None)
+                if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
+                    setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
+                setze(status="Empfang unterbrochen, das Programm versucht es weiter")
+                if stopp.wait(2):
+                    return
+    finally:
+        if Z["getrennt"]:
+            setze(getrennt=False, warnung=None)
+
+
 def adsb_faden():
     """Modul ADS-B. Läuft wie ein Empfangstest, eine ISS-Aufnahme beendet es also von selbst."""
     faden = None
@@ -979,7 +1134,7 @@ def adsb_faden():
         setze(adsb={"pro_s": 0, "gesehen": 0, "meldungen": 0, "rate": 0, "liste": []})
         faden = modul_adsb.AdsbFaden(lambda a: setze(adsb=a), wasserfall)
         flugzeuge_frueher[:] = [faden.frueher_liste]
-        asyncio.run(modul_adsb.hoeren(melden, stopp, faden, wuensche_sichern))
+        weiter_hoeren(lambda: modul_adsb.hoeren(melden, stopp, faden, wuensche_sichern))
         setze(status="ADS-B beendet")
     except Exception as e:
         traceback.print_exc()
@@ -992,7 +1147,7 @@ def adsb_faden():
         kern.wach_halten(False)
         for f in ("antenne", "lna"):               # wieder die Werte für die ISS anzeigen
             frisch.pop(f, None)
-        setze(phase="bereit", adsb=None, frequenz=kern.FREQUENZ_HZ / 1e6)
+        setze(phase="bereit", adsb=None, frequenz=sstv_hz() / 1e6)
         weck.set()
 
 
@@ -1009,7 +1164,7 @@ def empfang_faden(mhz):
         aprs = AprsFaden(kanal) if kanal else None
         setze(live=None, warnung=None, frequenz=mhz, **({} if aprs else {"aprs": None}))
         verstaerkung_anwenden(mhz)
-        asyncio.run(kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
+        weiter_hoeren(lambda: kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
         setze(status="Empfang beendet")
     except Exception as e:
         traceback.print_exc()
@@ -1017,7 +1172,7 @@ def empfang_faden(mhz):
     finally:
         if aprs:
             aprs.aus = True
-        setze(frequenz=kern.FREQUENZ_HZ / 1e6)
+        setze(frequenz=sstv_hz() / 1e6)
         kern.wach_halten(False)
         setze(phase="bereit")
 
@@ -1134,7 +1289,7 @@ def dekodieren(datei):
         n = len(neu)
         if n:
             setze(fertig=Z["fertig"] + 1)
-        setze(status=f"{datei.name}: " + ("kein Bild gefunden" if not n else "1 Bild gefunden" if n == 1
+        setze(status=f"{datei.name}: " + ("kein Bild gefunden, gelesen wird nur Robot 36" if not n else "1 Bild gefunden" if n == 1
                                           else f"{n} Bilder gefunden"))
     except Exception as e:
         traceback.print_exc()
@@ -1313,6 +1468,7 @@ def stand():
         z["verlauf"] = list(verlauf)[-360:]
         z["fluege"] = [{"auf": ms(a), "hoch": ms(h[0]), "max": round(float(h[1])), "ab": ms(b), "modus": modus(ms(h[0])),
                         "frei": (sichten.get(ms(a)) or [None])[0]} for a, h, b in fluege]
+    z["sstv_mhz"] = sstv_hz() / 1e6
     z["sdr_inst"] = "laeuft" if sdr_suche.laeuft.is_set() else "da" if z["sdr"] == "fehlt" and sdr_suche.finden() else "winget" if sdr_suche.winget() else ""
     z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
     z["home"], z["genau"], z["mindest"] = kern.PUNKT, kern.GENAU, kern.mindesthoehe()
@@ -1322,7 +1478,7 @@ def stand():
     z["version"] = VERSION
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
-    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart")}
+    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart", "alle")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
         sstv[:] = zeitraum_laden()
@@ -1582,11 +1738,8 @@ def befehl(name, d):
             testdauer = min(300, max(10, int(d.get("dauer") or 40)))
         starten(name)
     elif name == "empfang":
-        try:
-            mhz = float(str(d.get("mhz") or kern.FREQUENZ_HZ / 1e6).replace(",", "."))
-        except ValueError:
-            mhz = 0
-        if not 1 <= mhz <= 2000:
+        mhz = mhz_lesen(d.get("mhz") or sstv_hz() / 1e6)
+        if not mhz:
             raise kern.Abbruch("Bitte eine Frequenz zwischen 1 und 2000 MHz eingeben.")
         if Z["phase"] == "empfang" and abs(Z["frequenz"] - mhz) < 1e-4:
             return                                 # läuft schon, nichts neu starten
@@ -1598,8 +1751,15 @@ def befehl(name, d):
     elif name == "zuletzt":
         erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144"),
                    "filterart": ("", "wetter", "telemetrie", "direkt")}
+        if "tf" in d:
+            mhz = mhz_lesen(d["tf"] or kern.FREQUENZ_HZ / 1e6)
+            if not mhz:
+                raise kern.Abbruch("Bitte eine Frequenz zwischen 1 und 2000 MHz eingeben.")
+            d["tf"] = f"{mhz:.6f}".rstrip("0") if round(mhz * 1e6) % 1000 else f"{mhz:.3f}"
         zuletzt_merken(**{k: str(v)[:60 if k == "filter" else 12] for k, v in d.items()
                           if v in erlaubt.get(k, ()) or k in ("tf", "filter")})
+        if "tf" in d and Z["phase"] in ("bereit", "wartet"):
+            setze(frequenz=sstv_hz() / 1e6)
     elif name == "verstaerkung" and d.get("kanal") != "adsb":
         verstaerkung_waehlen(d.get("kanal"), d.get("auto"), d.get("stufe"))
     elif name == "verstaerkung":                   # Schalter und Schieber beim Empfang von ADS-B
@@ -1651,7 +1811,24 @@ def befehl(name, d):
         film_stand(d)
     elif name == "filmfertig":
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
+    elif name == "alle":
+        wahl = d.get("wahl") if d.get("wahl") in ("sstv", "alle") else None
+        zuletzt_merken(alle=wahl)
+        setze(warnung=None)
+        if wahl:
+            heute = [f for f in fluege if f[0] < kern.jetzt() + dt.timedelta(hours=24)
+                     and (wahl == "alle" or modus(ms(f[1][0])) == "sstv")]
+            speicher_pruefen(len(heute))
+            setze(warnung=speicher_text or (None if naechster_flug() else "In den nächsten 3 Tagen gibt es keinen passenden Überflug."))
+        if Z["phase"] == "wartet":
+            if wahl == "sstv" and modus(Z["ueberflug"]) != "sstv":      # wartet auf einen Überflug, der nicht mehr gewünscht ist
+                stopp.set()
+            else:
+                setze(status=wartetext())
+        weck.set()
     elif name == "stopp":
+        if Z["phase"] == "wartet":
+            zuletzt_merken(alle=None)
         setze(von_selbst=False)
         stopp.set()
     elif name == "standort":
@@ -1862,6 +2039,7 @@ class Seite(BaseHTTPRequestHandler):
                     f.write(roh)
             elif u.path == "/api/hochladen":
                 name = re.sub(r"[^\w.\-]", "_", unquote(parse_qs(u.query)["name"][0]))[-80:]
+                name = re.sub(r"\.{2,}", ".", name).lstrip(".")
                 if not name.lower().endswith(".wav"):
                     raise kern.Abbruch("Bitte eine WAV-Datei wählen.")
                 ziel = kern.AUFNAHMEN / name
@@ -1869,6 +2047,12 @@ class Seite(BaseHTTPRequestHandler):
                     ziel = kern.AUFNAHMEN / f"{ziel.stem}_{int(time.time())}.wav"
                 kern.AUFNAHMEN.mkdir(exist_ok=True)
                 ziel.write_bytes(roh)
+                try:
+                    dek.wav_lesen(ziel)
+                except Exception as e:             # unlesbar: nicht im Ordner liegen lassen
+                    print("Hochgeladen:", repr(e))
+                    ziel.unlink()
+                    raise kern.Abbruch("Das ist keine lesbare WAV-Datei.")
                 befehl("dekodieren", {"datei": ziel.name})
             else:
                 name, d = u.path.removeprefix("/api/"), json.loads(roh or b"{}")
@@ -1997,13 +2181,14 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
               update_auto=bool(zuletzt.get("update_auto", True)),
               sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     verstaerkung_laden(alt)
+    setze(frequenz=sstv_hz() / 1e6)
     setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
                       "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
     if not kern.STANDORT_DATEI.exists():
@@ -2012,7 +2197,7 @@ def main():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
 
     def anfang():
-        gemerkt = bool(zuletzt.get("aufnahme"))    # eine eingeschaltete Aufnahme hat Vorrang
+        gemerkt = bool(zuletzt.get("aufnahme") or zuletzt.get("alle"))      # eine eingeschaltete Aufnahme hat Vorrang
         setze(von_selbst=not gemerkt)
         try:
             sdr_starten()
@@ -2032,6 +2217,7 @@ def main():
         else:                                      # ohne Antwort aus dem Internet soll der Empfang nicht warten
             threading.Thread(target=bahn, daemon=True).start()
         aufnahme_fortsetzen()
+        serie_weiter()
         if gemerkt and Z["phase"] == "bereit":     # der Überflug ist schon vorbei
             setze(von_selbst=True)
         waechter()

@@ -2,10 +2,11 @@
 
 Beim Überflug entstehen zwei Dateien im Ordner "Aufnahmen":
   ..._Ton.wav  FM-Ton mit korrigiertem Doppler, wird dekodiert
-  ..._IQ.wav   Rohsignal (I/Q) als Sicherheit, Mitte 437,500 MHz, Doppler nicht korrigiert
+  ..._IQ.wav   Rohsignal (I/Q) als Sicherheit, Mitte 50 kHz unter der Sendefrequenz, Doppler nicht korrigiert
 """
 import asyncio
 import datetime as dt
+import io
 import json
 import math
 import os
@@ -42,7 +43,8 @@ SCHRITT_HZ = 250                                # Frequenz erst ab dieser Abweic
 MIN_ELEVATION = 20                              # Vorgabe: Überflüge, die tiefer bleiben, nicht anbieten
 VORLAUF_S = NACHLAUF_S = 60
 ADRESSE = "ws://127.0.0.1:5454/"
-TLE_URL = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE"
+TLE_QUELLEN = (("CelesTrak", "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE"),
+               ("ARISS", "https://live.ariss.org/iss.txt"))      # die zweite nur, wenn die erste nicht antwortet
 # ------------------------------------------------------------------------------
 
 ORDNER = Path(__file__).resolve().parent
@@ -58,6 +60,10 @@ C = 299_792.458  # km/s
 
 class Abbruch(Exception):
     """Fehler mit verständlicher Meldung."""
+
+
+class Getrennt(Abbruch):
+    """Die Verbindung zu SDRconnect ist abgerissen, oder es kommen keine Daten mehr."""
 
 
 TS = load.timescale(builtin=True)
@@ -189,22 +195,34 @@ tle_versuch = None
 def bahndaten_laden():
     global tle_versuch
     tle_versuch = time.monotonic()
-    try:
-        req = urllib.request.Request(TLE_URL, headers={"User-Agent": "OrbitPostcard/0.13 (+https://github.com/HB0TR/OrbitPostcard)"})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            text = r.read().decode("ascii")
-        satellit(text)
-    except Exception as e:
-        raise Abbruch(f"Bahndaten konnten nicht geladen werden: {e}")
-    TLE_DATEI.write_text(text, encoding="ascii")
-    print("Bahndaten gespeichert. Ab jetzt geht es auch ohne Internet.")
+    for name, adresse in TLE_QUELLEN:
+        try:
+            req = urllib.request.Request(adresse, headers={"User-Agent": "OrbitPostcard/0.13 (+https://github.com/HB0TR/OrbitPostcard)"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                text = r.read(100_000).decode("ascii")
+            neu = satellit(text)
+            if abs(TS.now() - neu.epoch) > 30:
+                raise ValueError("Bahndaten sind veraltet")
+        except Exception as e:
+            print(f"Bahndaten von {name}:", repr(e))
+            continue
+        try:                                       # die Ersatzquelle darf neuere Daten nicht ersetzen
+            if TLE_DATEI.exists() and satellit(TLE_DATEI.read_text(encoding="ascii")).epoch - neu.epoch > 0:
+                print("Die gespeicherten Bahndaten sind neuer.")
+                return
+        except (StopIteration, ValueError, OSError):
+            pass
+        TLE_DATEI.write_text(text, encoding="ascii")
+        print(f"Bahndaten von {name} gespeichert. Ab jetzt geht es auch ohne Internet.")
+        return
+    raise Abbruch("Bahndaten konnten nicht geladen werden. CelesTrak und ARISS antworten nicht, bitte später nochmals versuchen.")
 
 
 def satellit(text=None):
     if text is None:
         if not TLE_DATEI.exists():
             if tle_versuch is not None and time.monotonic() - tle_versuch < TLE_PAUSE:
-                raise Abbruch("Bitte Internet prüfen und «Bahndaten neu laden» klicken.")
+                raise Abbruch("CelesTrak und ARISS waren nicht erreichbar. Bitte «Bahndaten neu laden» klicken")
             print("Noch keine Bahndaten vorhanden, lade sie ...")
             bahndaten_laden()
         text = TLE_DATEI.read_text(encoding="ascii")
@@ -271,6 +289,15 @@ def ueberfluege(sat, stunden=48, min_el=None):
     return liste
 
 
+class _Nichts:
+    """Nimmt das Rohsignal an, ohne es zu speichern."""
+    def writeframesraw(self, daten):
+        pass
+
+
+NICHTS = _Nichts()
+
+
 # ------------------------------------------------------------------ SDRconnect
 class SDR:
     def __init__(self, ws):
@@ -280,6 +307,7 @@ class SDR:
         self.vfo = FREQUENZ_HZ
         self.spek_stuecke, self.spek_laenge, self.mitte, self.spek_mitte = [], 0, MITTE_HZ, FREQUENZ_HZ
         self.spitze = self.frames = self.iq_frames = 0
+        self.iq_pakete = 0                             # zählt auch beim Mithören, ob noch Daten kommen
 
     def spektrum(self, roh):
         """Sammelt Rohsignal und macht daraus zweimal pro Sekunde eine Zeile für den Wasserfall."""
@@ -325,6 +353,7 @@ class SDR:
                     self.werte[d.get("property")] = d.get("value")
             elif len(m) > 2 and struct.unpack_from("<H", m)[0] == 2:
                 n = (len(m) - 2) // 4
+                self.iq_pakete += 1
                 if self.iq_wav:
                     self.iq_wav.writeframesraw(m[2:2 + n * 4])
                     self.iq_frames += n
@@ -352,7 +381,7 @@ class SDR:
 
     async def einrichten(self, frequenz, mitte=MITTE_HZ):
         self.mitte, self.vfo = mitte, round(frequenz)
-        filter_hz = FILTER_APRS_HZ if abs(frequenz - APRS_HZ) < 15e3 or 144e6 < frequenz < 146e6 else FILTER_HZ
+        filter_hz = FILTER_APRS_HZ if min(abs(frequenz - APRS_HZ), abs(frequenz - 144.8e6)) < 15e3 else FILTER_HZ
         await self.senden("device_stream_enable", "true")
         await asyncio.sleep(2)
         if str(await self.lesen("can_control")).lower() == "false":
@@ -424,6 +453,19 @@ class SDR:
                 await self.setzen("lna_state", stufe + 1)
                 await asyncio.sleep(0.3)
                 await empfaenger_melden(self, melden)
+
+
+def kopf_richten(datei):
+    """Trägt die wirkliche Länge in den Kopf einer WAV-Datei ein, wenn das Programm beim Aufnehmen abgebrochen ist."""
+    n = datei.stat().st_size
+    with open(datei, "r+b") as f:
+        kopf = f.read(44)
+        if n > 44 and kopf[:4] == b"RIFF" and kopf[36:40] == b"data":
+            n -= (n - 44) % struct.unpack_from("<H", kopf, 32)[0]
+            f.seek(4)
+            f.write(struct.pack("<I", n - 8))
+            f.seek(40)
+            f.write(struct.pack("<I", n - 44))
 
 
 def wach_halten(an):
@@ -541,16 +583,22 @@ async def mithoeren(frequenz, melden, stopp, iq_hook=None):
             sdr.spek_mitte, sdr.iq_hook = frequenz, iq_hook
             await sdr.senden("iq_stream_enable", "true")
             melden("status", "Empfang läuft, es wird nichts gespeichert")
+            stand, seit = 0, time.monotonic()
             while not stopp.is_set() and not empf.done():
+                if sdr.iq_pakete > stand:
+                    stand, seit = sdr.iq_pakete, time.monotonic()
+                elif time.monotonic() - seit > 6:
+                    raise Getrennt("Es kommen keine Daten mehr von SDRconnect")
                 await auftraege_erledigen(sdr, melden)
                 if verstaerkung_auto:
                     await sdr.uebersteuerung(melden, steigen=True)
-                melden("live", {"mhz": frequenz / 1e6, "signal": sdr.werte.get("signal_power"),
-                                "snr": sdr.werte.get("signal_snr"), "ton_s": 0, "iq_mb": 0,
-                                "uebersteuert": str(sdr.werte.get("overload")).lower() == "true"})
+                if stand:
+                    melden("live", {"mhz": frequenz / 1e6, "signal": sdr.werte.get("signal_power"),
+                                    "snr": sdr.werte.get("signal_snr"), "ton_s": 0, "iq_mb": 0,
+                                    "uebersteuert": str(sdr.werte.get("overload")).lower() == "true"})
                 await rauschsperre.pause(sdr, 0.3)
-            if empf.done():
-                raise Abbruch("Verbindung zu SDRconnect getrennt.")
+            if empf.done() and not stopp.is_set():
+                raise Getrennt("Verbindung zu SDRconnect getrennt.")
         finally:
             if not empf.done():
                 try:
@@ -634,7 +682,7 @@ class FmEmpfang:
         return np.angle(z[1:] * np.conj(z[:-1])) * (self.fs / self.teiler / (2 * np.pi))
 
 
-def iq_zu_ton(iq_datei, ziel, frequenz, breite=6500, fortschritt=lambda p: None):
+def iq_zu_ton(iq_datei, ziel, frequenz, breite=6500, fortschritt=lambda p: None, mitte=MITTE_HZ):
     """Eigener FM-Empfänger für die Rohaufnahme, unabhängig von SDRconnect.
 
     frequenz(s) -> Empfangsfrequenz in Hz, s Sekunden nach Beginn. Ergebnis: WAV mit 50 kHz."""
@@ -654,7 +702,7 @@ def iq_zu_ton(iq_datei, ziel, frequenz, breite=6500, fortschritt=lambda p: None)
             if not len(d):
                 break
             x = d[0::2] + 1j * d[1::2]
-            f0, f1 = (frequenz(s) - MITTE_HZ for s in (pos / fs, (pos + len(x)) / fs))
+            f0, f1 = (frequenz(s) - mitte for s in (pos / fs, (pos + len(x)) / fs))
             t = np.arange(len(x)) / fs
             x *= np.exp(-1j * (phase + 2 * np.pi * (f0 * t + (f1 - f0) * t * t * fs / len(x) / 2))).astype(np.complex64)
             phase = (phase + np.pi * (f0 + f1) * len(x) / fs) % (2 * np.pi)
@@ -684,18 +732,20 @@ def iq_rate_pruefen(datei, frames, sekunden):
     return rate
 
 
-async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FREQUENZ_HZ, iq_hook=None):
+async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FREQUENZ_HZ, iq_hook=None, roh=True):
     """Nimmt bis zum Zeitpunkt ende Ton (Doppler korrigiert) und IQ auf.
 
     bahn(t) -> (Elevation, Azimut, Frequenz); melden(art, wert) informiert das Fenster;
     stopp ist ein threading.Event. Verbindungsfehler führen zu neuen Versuchen, nie zum Abbruch.
+    roh=False speichert nur den Ton, wenn der Platz auf der Festplatte knapp ist.
     """
     AUFNAHMEN.mkdir(exist_ok=True)
     stamm = f"{name}_{dt.datetime.now():%Y-%m-%d_%H%M%S}"
     datei, iq_datei = AUFNAHMEN / f"{stamm}_Ton.wav", AUFNAHMEN / f"{stamm}_IQ.wav"
     spitze = frames = iq_frames = 0
     iq_zeit, luecken, fehler, beginn = 0.0, 0, [], None
-    wav, iq = wave.open(str(datei), "wb"), wave.open(str(iq_datei), "wb")
+    gefuellt = 0                                   # Werte Rohsignal, die in Lücken mit Stille aufgefüllt wurden
+    wav, iq = wave.open(str(datei), "wb"), wave.open(str(iq_datei) if roh else io.BytesIO(), "wb")
     wav.setparams((1, 2, 48000, 0, "NONE", ""))
     iq.setparams((2, 2, ABTASTRATE, 0, "NONE", ""))
 
@@ -716,8 +766,20 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                         sdr.spek_mitte = frequenz
                         melden("einstellungen", fehler)
                         await empfaenger_melden(sdr, melden)
-                        sdr.wav, sdr.iq_wav, sdr.ton_hook, sdr.iq_hook = wav, iq, ton_hook, iq_hook
-                        beginn = beginn or jetzt()
+                        sdr.wav, sdr.iq_wav, sdr.ton_hook, sdr.iq_hook = wav, iq if roh else NICHTS, ton_hook, iq_hook
+                        if beginn is None:
+                            beginn = jetzt()
+                            melden("begonnen", {"ton": datei, "iq": iq_datei if roh else None, "beginn": beginn})
+                        else:                      # Lücke mit Stille füllen, sonst stimmen Uhrzeit und Doppler danach nicht
+                            sdr.wav = sdr.iq_wav = None
+                            while (s := (jetzt() - beginn).total_seconds()) - frames / 48000 > 0.05 and weiter():
+                                n, m = round(s * 48000) - frames, round(s * ABTASTRATE) - iq_frames - gefuellt
+                                n, m = min(n, 48000 * 5), min(max(m, 0), ABTASTRATE * 5)
+                                await asyncio.to_thread(wav.writeframesraw, bytes(2 * n))
+                                if roh:
+                                    await asyncio.to_thread(iq.writeframesraw, bytes(4 * m))
+                                frames, gefuellt = frames + n, gefuellt + m
+                            sdr.wav, sdr.iq_wav = wav, iq if roh else NICHTS
                         await sdr.senden("audio_stream_enable", "true")
                         await sdr.senden("iq_stream_enable", "true")
                         iq_start, lief, kopf = time.monotonic(), True, time.monotonic()
@@ -733,7 +795,8 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                             if time.monotonic() - kopf > 5:       # Länge im Dateikopf nachführen, falls der PC abstürzt
                                 kopf = time.monotonic()
                                 wav.writeframes(b"")
-                                iq.writeframes(b"")
+                                if roh:
+                                    iq.writeframes(b"")
                             await auftraege_erledigen(sdr, melden)
                             await sdr.uebersteuerung(melden)
                             f = bahn(jetzt())[2]
@@ -775,13 +838,13 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
     finally:
         wav.close()
         iq.close()
-        rate = iq_rate_pruefen(iq_datei, iq_frames, iq_zeit) if iq_frames else None
+        rate = iq_rate_pruefen(iq_datei, iq_frames, iq_zeit) if iq_frames and roh else None
         if not frames:
             datei.unlink(missing_ok=True)
         if not iq_frames:
             iq_datei.unlink(missing_ok=True)
         ergebnis = {"ton": datei if frames else None, "ton_s": frames / 48000, "pegel": 100 * spitze / 32768,
-                    "iq": iq_datei if iq_frames else None, "iq_s": iq_frames / rate if rate else 0, "iq_rate": rate,
+                    "iq": iq_datei if iq_frames and roh else None, "iq_s": (iq_frames + gefuellt) / rate if rate else 0, "iq_rate": rate,
                     "luecken": luecken, "fehler": fehler, "beginn": beginn}
         print("ERGEBNIS", ergebnis)
         melden("ergebnis", ergebnis)

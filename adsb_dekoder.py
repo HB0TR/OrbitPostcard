@@ -215,7 +215,12 @@ def meldung(zahl):
             if ew and ns:
                 f = 4 if st == 2 else 1
                 x, y = (ew - 1) * f * (-1 if feld(13, 1) else 1), (ns - 1) * f * (-1 if feld(24, 1) else 1)
-                aus.update(kmh=round(math.hypot(x, y) * 1.852), kurs=round(math.degrees(math.atan2(x, y))) % 360)
+                aus.update(kmh=round(math.hypot(x, y) * 1.852), kurs=round(math.degrees(math.atan2(x, y))) % 360, luft=False)
+        elif st in (3, 4):                                       # nur Steuerkurs und Geschwindigkeit in der Luft
+            if feld(13, 1):
+                aus.update(kurs=round(feld(14, 10) * 360 / 1024) % 360, luft=True)
+            if feld(25, 10):
+                aus.update(kmh=round((feld(25, 10) - 1) * (4 if st == 4 else 1) * 1.852), luft=True)
         if feld(37, 9):
             aus["steigen"] = round((feld(37, 9) - 1) * 64 * (-1 if feld(36, 1) else 1) * 0.00508, 1)      # m/s
     elif tc == 28 and feld(5, 3) == 1:
@@ -238,7 +243,7 @@ class Himmel:
         f["n"] += 1
         f["zuletzt"], f["pegel"] = t, pegel
         self.meldungen += 1
-        for k in ("ruf", "art", "hoehe_m", "kmh", "kurs", "steigen", "squawk", "notfall", "boden"):
+        for k in ("ruf", "art", "hoehe_m", "kmh", "kurs", "luft", "steigen", "squawk", "notfall", "boden"):
             if k in a:
                 f[k] = a[k]
         if a.get("hoehe_m") is not None:

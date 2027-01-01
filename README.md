@@ -16,7 +16,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.7.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
+> **Status:** 1.8.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
@@ -45,7 +45,9 @@ Choose the module at the top of the window. It remembers your last settings.
 - reception starts by itself, when the program starts and when you choose a module; a bar counts down until SDRconnect is ready
 - gain automatic or by hand, shown in dB, remembered separately for each module
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
-- continues an enabled automatic recording after a restart
+- records all passes one after another if you want, and checks the free disk space
+- continues an enabled automatic recording after a restart and decodes the first part afterwards if the program crashed
+- if SDRconnect fails while listening, the program shows it and continues receiving by itself
 - can film the pass from its own screen, invisibly in the background (screen video without sound, the sound is saved as a separate WAV file)
 - fills in the ARISS image form in a separate browser window, using the details stored once in the settings. You check it and send it yourself. The program notes which images you have submitted
 - tells you about newer versions and installs them after a click, can be switched off
@@ -67,7 +69,7 @@ Choose the module at the top of the window. It remembers your last settings.
 2. Double-click `Start_OrbitPostcard.bat`. If Python is missing, it asks first and then installs it with winget, the package manager of Windows. Windows may warn you about a downloaded file, in that case choose “More info” and “Run anyway” or “Run”. If Python is already installed, you can also double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
 3. If SDRconnect is missing, the top of the window says so right away. **Install SDRconnect** fetches it from sdrplay.com with winget, you confirm the licence and the installation yourself. The download page works too. If SDRconnect is in an unusual place, show the program the file `SDRconnect.exe`.
 4. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
-5. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
+5. Check the SSTV frequency and period there too, both also apply to recording. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 6. Pick a pass and click **Enable automatic recording**.
 
 ## Frequencies
@@ -79,17 +81,17 @@ Choose the module at the top of the window. It remembers your last settings.
 | APRS in Europe | 144.800 MHz | |
 | ADS-B, aircraft | 1090 MHz | worldwide |
 
-ARISS sometimes changes these at short notice, see the [status page](https://www.ariss.org/current-status-of-iss-stations.html). The values are at the top of `iss_kern.py`.
+ARISS sometimes changes these at short notice, see the [status page](https://www.ariss.org/current-status-of-iss-stations.html). You set the SSTV frequency in the program under “Settings”, the APRS frequency of the ISS is at the top of `iss_kern.py`.
 
 ## Good to know
 
 - The program is **receive only** and never transmits.
 - The window is a page on your own computer (`127.0.0.1`) and cannot be reached from outside.
-- Internet is used for orbital data (CelesTrak), the check for a newer version (GitHub, installed only when you click “Update now”), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- Internet is used for orbital data (CelesTrak, or ARISS as a fallback), the check for a newer version (GitHub, installed only when you click “Update now”), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
 - Your exact home location is stored only in your Windows profile (`AppData\Local\OrbitPostcard`), not in the program folder. Recordings and ARISS details contain only the 6-character locator. Terrain data is downloaded as whole 1° tiles, so the server never sees the exact point.
 - ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - APRS can work as a receive-only iGate and forward received packets to [APRS-IS](https://aprs-is.net), the network aprs.fi gets its data from. This is off until you enter your callsign and passcode and switch it on. Your location is not sent, but your callsign is public with every packet. The passcode stays on your computer.
-- Raw IQ takes about 1 MB per second, roughly 700 MB per pass.
+- Raw IQ takes about 1 MB per second, roughly 900 MB per pass.
 
 ## Files
 

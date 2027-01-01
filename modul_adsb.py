@@ -207,7 +207,7 @@ class AdsbFaden:
 
     @staticmethod
     def _zeile(f, t):
-        z = {k: f[k] for k in ("icao", "ruf", "art", "hoehe_m", "kmh", "kurs", "steigen", "squawk", "notfall", "boden", "km", "az", "n", "pegel")
+        z = {k: f[k] for k in ("icao", "ruf", "art", "hoehe_m", "kmh", "kurs", "luft", "steigen", "squawk", "notfall", "boden", "km", "az", "n", "pegel")
              if f.get(k) not in (None, "")}
         z["alter"] = round(t - f["zuletzt"])
         if "ort" in f:
@@ -254,11 +254,11 @@ async def hoeren(melden, stopp, faden, merken=lambda: None):
             wert["audio_mute"] = kern.wunsch.get("audio_mute", "false")
         melden(art, wert)
 
-    async with websockets.connect(kern.ADRESSE, max_size=None, open_timeout=5, compression=None) as ws:
+    async with websockets.connect(kern.ADRESSE, max_size=None, open_timeout=5, close_timeout=1, compression=None) as ws:
         sdr = kern.SDR(ws)
         sdr.spektrum = lambda roh: None         # der Wasserfall gehört zur Frequenz der ISS
         empf = asyncio.create_task(sdr.empfangen())
-        veraendert = False
+        veraendert = haengt = False
         try:
             melden("status", "Stelle den Empfänger auf 1090 MHz ein ...")
             await sdr.senden("device_stream_enable", "true")
@@ -302,16 +302,17 @@ async def hoeren(melden, stopp, faden, merken=lambda: None):
                 if faden.werte != stand:
                     seit, stand = time.monotonic(), faden.werte
                 elif time.monotonic() - seit > 6:
-                    raise kern.Abbruch("Es kommen keine Daten mehr von SDRconnect")
+                    haengt = True
+                    raise kern.Getrennt("Es kommen keine Daten mehr von SDRconnect")
                 if faden.rate == RATEN[0] and faden.verworfen > faden.rate * 4:      # Computer kommt nicht nach
                     print("ADS-B: Rückstand, weiter mit", RATEN[-1])
                     await _rate_pruefen(sdr, faden, RATEN[-1], melden, stopp, empf, True)
                     melden("status", "ADS-B läuft")
                 await asyncio.sleep(0.3)
             if empf.done() and not stopp.is_set():
-                raise kern.Abbruch("Verbindung zu SDRconnect getrennt.")
+                raise kern.Getrennt("Verbindung zu SDRconnect getrennt.")
         finally:
-            if not empf.done():
+            if not empf.done() and not haengt:     # ein hängendes SDRconnect antwortet nicht, gleich neu verbinden
                 try:
                     await sdr.senden("iq_stream_enable", "false")
                     if veraendert:

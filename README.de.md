@@ -16,7 +16,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.7.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.8.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -45,7 +45,9 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - der Empfang startet von selbst, beim Programmstart und beim Wählen eines Moduls; bis SDRconnect bereit ist, zählt ein Balken die Zeit herunter
 - Verstärkung automatisch oder von Hand, Anzeige in dB, für jedes Modul getrennt gemerkt
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
-- eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
+- auf Wunsch alle Überflüge nacheinander aufnehmen, mit Prüfung des freien Speichers
+- eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen und nach einem Absturz den ersten Teil nachträglich dekodieren
+- fällt SDRconnect beim Mithören aus, zeigt das Programm es an und empfängt von selbst weiter
 - die Anzeige während des Überflugs unsichtbar im Hintergrund mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)
 - füllt das Bilderformular von ARISS in einem eigenen Browserfenster aus, mit den Angaben aus den Einstellungen. Du prüfst es und schickst es selbst ab. Das Programm merkt sich, welche Bilder du eingereicht hast
 - auf neue Versionen hinweisen und sie nach einem Klick einsetzen, abschaltbar
@@ -67,7 +69,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 2. `Start_OrbitPostcard.bat` doppelklicken. Fehlt Python, fragt die Datei zuerst nach und installiert es dann mit winget, dem Paketmanager von Windows. Warnt Windows vor einer heruntergeladenen Datei, wähle «Weitere Informationen» und «Trotzdem ausführen» oder «Ausführen». Ist Python schon installiert, geht auch ein Doppelklick auf `OrbitPostcard.pyw`. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
 3. Fehlt SDRconnect, steht das sofort oben im Fenster. **SDRconnect installieren** holt es mit winget von sdrplay.com, Lizenz und Installation bestätigst du selbst. Es geht auch über die Download-Seite. Liegt SDRconnect an einem ungewöhnlichen Ort, zeig dem Programm die Datei `SDRconnect.exe`.
 4. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
-5. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
+5. Unter **Einstellungen** SSTV-Frequenz und Zeitraum prüfen, beides gilt auch für die Aufnahme. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 6. Überflug auswählen und **Automatische Aufnahme einschalten**.
 
 Alles Weitere steht im Programm unter **Anleitung**.
@@ -81,17 +83,17 @@ Alles Weitere steht im Programm unter **Anleitung**.
 | APRS in Europa | 144,800 MHz | |
 | ADS-B, Flugzeuge | 1090 MHz | weltweit |
 
-ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statusseite](https://www.ariss.org/current-status-of-iss-stations.html). Die Werte stehen oben in `iss_kern.py`.
+ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statusseite](https://www.ariss.org/current-status-of-iss-stations.html). Die SSTV-Frequenz stellst du im Programm unter «Einstellungen» ein, die APRS-Frequenz der ISS steht oben in `iss_kern.py`.
 
 ## Gut zu wissen
 
 - Das Programm **empfängt nur** und sendet nie.
 - Das Fenster ist eine Seite auf deinem eigenen Computer (`127.0.0.1`) und von aussen nicht erreichbar.
-- Internet braucht es für die Bahndaten (CelesTrak), den Vergleich mit der neuesten Version (GitHub, installiert wird nur nach einem Klick auf «Jetzt aktualisieren»), die Kartenbilder (OpenStreetMap), die Geländedaten (einmal, rund 100 MB, Copernicus DEM bei AWS Open Data), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
+- Internet braucht es für die Bahndaten (CelesTrak, ersatzweise ARISS), den Vergleich mit der neuesten Version (GitHub, installiert wird nur nach einem Klick auf «Jetzt aktualisieren»), die Kartenbilder (OpenStreetMap), die Geländedaten (einmal, rund 100 MB, Copernicus DEM bei AWS Open Data), den NASA-Livestream (YouTube) und die Angaben zu angeklickten Flugzeugen (adsb.lol, adsbdb.com). Der Empfang läuft auch ohne.
 - Dein genauer Home-Standort liegt nur in deinem Windows-Profil (`AppData\Local\OrbitPostcard`), nicht im Programmordner. Aufnahmen und die Angaben für ARISS enthalten nur den 6-stelligen Locator. Geländedaten werden als ganze Kacheln von 1° geladen, der Server sieht den genauen Punkt also nie.
 - ADS-B kann die empfangenen Meldungen an das offene Netzwerk [adsb.lol](https://www.adsb.lol) senden. Das ist aus, bis du es einschaltest. Standort, Name und Rufzeichen werden nicht gesendet, aber adsb.lol sieht deine Internetadresse, und die Flugzeuge verraten ungefähr deine Gegend. Die Daten sind dann unter CC0 frei.
 - APRS kann als iGate arbeiten, das nur empfängt, und die Pakete an [APRS-IS](https://aprs-is.net) weitergeben, das Netz, aus dem aprs.fi seine Daten holt. Das ist aus, bis du Rufzeichen und Passcode einträgst und es einschaltest. Dein Standort wird nicht gesendet, dein Rufzeichen steht aber öffentlich bei jedem Paket. Der Passcode bleibt auf deinem Computer.
-- Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 700 MB pro Überflug.
+- Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 900 MB pro Überflug.
 
 ## Dateien
 

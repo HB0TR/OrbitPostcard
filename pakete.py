@@ -7,7 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAMEN = ("numpy", "skyfield", "websockets")
+# Mit Obergrenze: Eine künftige grosse Änderung darf den ersten Start nicht verhindern. Gleich wie requirements.txt
+PAKETE = {"numpy": "numpy>=2.0,<3", "skyfield": "skyfield>=1.49,<2", "websockets": "websockets>=13,<18"}
+NAMEN = tuple(PAKETE)
 ZEILEN = ("OrbitPostcard: Beim ersten Start werden Zusatzpakete geladen. Das dauert etwa eine Minute.",
           "OrbitPostcard: Downloading additional packages on first start. This takes about a minute.")
 FEHLER = ("Die Zusatzpakete konnten nicht installiert werden. Bitte Internetverbindung prüfen und nochmals starten.\n\n"
@@ -29,7 +31,7 @@ def sichern():
         python = str(sichtbar) if sichtbar.exists() else python
         extra = {"creationflags": subprocess.CREATE_NEW_CONSOLE}
     text = f"import subprocess,sys;print({ascii(chr(10).join(ZEILEN))},flush=True);" \
-           f"sys.exit(subprocess.call([sys.executable,'-m','pip','install',*{fehlt!r}]))"
+           f"sys.exit(subprocess.call([sys.executable,'-m','pip','install',*{[PAKETE[n] for n in fehlt]!r}]))"
     code = subprocess.call([python, "-c", text], **extra)
     if os.path.isdir(site.getusersitepackages()):   # neu angelegt, falls Python für alle Benutzer installiert ist
         site.addsitedir(site.getusersitepackages())

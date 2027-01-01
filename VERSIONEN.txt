@@ -3,6 +3,20 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.8.0    01.01.2027
+  Aus dem Testbericht zu 1.6.2:
+  - Die eingestellte SSTV-Frequenz gilt auch fuer die Aufnahme.
+  - Faellt der Empfang beim Mithoeren aus, zeigt das Programm es an und empfaengt von selbst weiter
+  - Schalter "Alle Ueberfluege aufnehmen", wahlweise nur SSTV, mit Pruefung des freien Speichers
+  - APRS: Zeile mit dem naechsten ISS-Ueberflug und Knopf fuer die Aufnahme
+  - Bahndaten kommen von ARISS, wenn CelesTrak nicht antwortet
+  - Nach einem Absturz wird auch der erste Teil der Aufnahme dekodiert
+  - Nach einem Unterbruch stimmt die Uhrzeit der Bilder
+  - Zusatzpakete mit Obergrenze bei der Version
+  - Kleines: Hinweis "nur Robot 36", unlesbare WAV-Dateien bleiben nicht liegen, die Textleiste verdeckt keine
+    Flugzeuge mehr, richtiger Knopf und richtige Frequenz bei APRS, ruhigeres Protokoll, APRS-Items auf der Karte,
+    Tempo und Kurs auch bei Flugzeugen, die nur die Geschwindigkeit in der Luft senden
+
 1.7.0    01.01.2027
   - Fehlt SDRconnect, steht das beim Start sofort oben im Fenster, mit Knopf zum Installieren (winget, Paketmanager
     von Windows, geladen wird von sdrplay.com) oder zur Download-Seite. Danach startet SDRconnect von selbst

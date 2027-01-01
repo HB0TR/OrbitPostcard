@@ -211,6 +211,10 @@ def inhalt(s, ziel):
         o = _ort(s[18:])
         if o:
             return _werte(o, "Objekt " + s[1:10].strip(), sauber)
+    elif a == ")" and (m := re.match(r"\)([^!_]{3,9})[!_]", s)):      # Item: wie ein Objekt, aber ohne Zeit
+        o = _ort(s[m.end():])
+        if o:
+            return _werte(o, "Objekt " + m[1].strip(), sauber)
     elif a == ">":
         return {"art": "Status", "text": sauber(s[1:])}
     elif a == ":" and len(s) > 10 and s[10] == ":":
