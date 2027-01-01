@@ -45,7 +45,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - der Empfang startet von selbst, beim Programmstart und beim Wählen eines Moduls; bis SDRconnect bereit ist, zählt ein Balken die Zeit herunter
 - Verstärkung automatisch oder von Hand, Anzeige in dB, für jedes Modul getrennt gemerkt
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
-- auf Wunsch alle Überflüge nacheinander aufnehmen, mit Prüfung des freien Speichers
+- auf Wunsch alle Überflüge nacheinander aufnehmen, mit Prüfung des freien Speichers, dazwischen laufen Empfang und iGate weiter
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen und nach einem Absturz den ersten Teil nachträglich dekodieren
 - fällt SDRconnect beim Mithören aus, zeigt das Programm es an und empfängt von selbst weiter
 - die Anzeige während des Überflugs unsichtbar im Hintergrund mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)

@@ -75,6 +75,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "sdr_seit": None, "sdr_dauer": 25,             # Beginn des Starts von SDRconnect (ms) und wie lange er zuletzt ging (s)
+    "geplant": None,            # eingeschaltete Aufnahme, bis kurz davor läuft der Empfang weiter: Aufgang (ms)
     "von_selbst": False,                           # nach dem Programmstart einmal selbst empfangen
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
     "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "update_auto": True, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
@@ -450,7 +451,7 @@ def schluss_waechter():
         time.sleep(1)
         zu = not leitungen and fenster_zu and time.time() - fenster_zu > 6
         verwaist = not leitungen and time.time() - letzter_abruf > 300
-        if (zu or verwaist) and not naechster_flug() and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
+        if (zu or verwaist) and not naechster_flug() and not plan and Z["phase"] in ("bereit", "empfang", "vorfuehrung", "antennentest") and not Z["dekodiert"]:
             stopp.set()
             time.sleep(1.5)
             if leitungen:                          # inzwischen wieder geöffnet: weiterlaufen
@@ -486,13 +487,14 @@ def waechter():
     doppelt, gelernt = 0.0, False
     nachholen = time.monotonic() + 20
     while True:
+        weiter_empfangen()
         serie_weiter()
         if time.monotonic() > nachholen:
             nachholen = time.monotonic() + 60
             threading.Thread(target=liegengebliebenes, daemon=True).start()
         if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
             frisch = time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40
-            s = sdr_pruefen(wecken=frisch and Z["von_selbst"] and Z["phase"] == "bereit")
+            s = sdr_pruefen(wecken=frisch and Z["von_selbst"] and Z["phase"] in ("bereit", "wartet"))
             if s == "aus" and not sdr_suche.finden():
                 s = "fehlt"
             elif s == "aus" and Z["sdr"] == "fehlt":         # gerade installiert: von selbst starten
@@ -746,7 +748,7 @@ def begleitdatei(wert, info):
 def liegengebliebenes():
     """Dekodiert Aufnahmen, die ein Absturz des Programms unterbrochen hat. Nie kurz vor oder während einer Aufnahme."""
     if Z["phase"] not in ("bereit", "empfang", "wartet") or Z["dekodiert"] \
-            or Z["phase"] == "wartet" and Z["ueberflug"] - time.time() * 1000 < 900_000:
+            or (auf := Z["ueberflug"] or Z["geplant"]) and auf - time.time() * 1000 < 900_000:
         return
     for d in sorted(kern.AUFNAHMEN.glob("ISS_*_Ton.json")):
         try:
@@ -791,11 +793,74 @@ def speicher_pruefen(anzahl=1):
 
 def serie_weiter():
     """Schaltet die Aufnahme für den nächsten Überflug ein, solange «Alle Überflüge aufnehmen» eingeschaltet ist."""
-    if Z["phase"] in ("bereit", "empfang") and not Z["dekodiert"] and not neustart.is_set() and (flug := naechster_flug()):
+    if Z["phase"] in ("bereit", "empfang") and not Z["dekodiert"] and not neustart.is_set() and not plan and not danach \
+            and (flug := naechster_flug()):
         try:
-            starten("aufnahme", flug)
+            einschalten(flug)
         except kern.Abbruch as e:
             print("Nächster Überflug:", e)
+
+
+# Eine eingeschaltete Aufnahme lässt den laufenden Empfang weiterlaufen und übernimmt den Empfänger erst kurz vorher
+RESERVE_S = 180                                    # so lange vor dem Beginn der Aufnahme endet der Empfang
+plan = None                                        # der Überflug, solange der Empfang noch läuft
+danach = None                                      # was vor der Aufnahme lief: Frequenz in MHz oder "adsb"
+danach_seit = 0.0
+
+
+def rest_bis(flug):
+    """Sekunden bis zum Beginn der Aufnahme."""
+    return (flug[0] - kern.jetzt()).total_seconds() - kern.VORLAUF_S
+
+
+def planen(flug):
+    global plan
+    plan = flug
+    setze(geplant=flug and ms(flug[0]))
+    zuletzt_merken(aufnahme=flug and ms(flug[0]))
+
+
+def einschalten(flug):
+    """Läuft ein Empfang und ist noch Zeit, bleibt er. Sonst wartet gleich die Aufnahme."""
+    if Z["phase"] == "empfang" and rest_bis(flug) > RESERVE_S:
+        planen(flug)
+    else:
+        starten("aufnahme", flug)
+
+
+def plan_waechter():
+    """Übergibt den Empfänger rechtzeitig an die Aufnahme. Eigener Faden, damit nichts anderes ihn aufhält."""
+    ruhig = 0
+    while True:
+        time.sleep(1)
+        try:
+            flug = plan
+            ruhig = ruhig + 1 if flug and Z["phase"] == "bereit" else 0
+            if not flug:
+                continue
+            if flug[2] <= kern.jetzt():
+                planen(None)
+            elif rest_bis(flug) <= RESERVE_S or ruhig > 5:       # Empfang von Hand gestoppt: die Aufnahme wartet weiter
+                starten("aufnahme", flug)
+        except Exception as e:
+            print("Übergabe an die Aufnahme:", repr(e))
+
+
+def weiter_empfangen():
+    """Nach der Aufnahme läuft wieder, was vorher lief."""
+    global danach, danach_seit
+    if danach is None or plan or Z["phase"] != "bereit" or Z["dekodiert"] or neustart.is_set():
+        danach_seit = 0.0
+        return
+    danach_seit = danach_seit or time.monotonic()
+    flug = naechster_flug()
+    if flug and rest_bis(flug) < RESERVE_S + 60 or time.monotonic() - danach_seit > 120:      # keine Zeit oder kein SDRconnect
+        danach = None if time.monotonic() - danach_seit > 120 else danach
+        if danach and flug:
+            starten("aufnahme", flug)
+    elif Z["sdr"] == "bereit":
+        ziel, danach = danach, None
+        starten("empfang", ziel)
 
 
 def sstv_hz():
@@ -1096,7 +1161,7 @@ def wuensche_sichern():
         print("Einstellungen:", e)
 
 
-def weiter_hoeren(los):
+def weiter_hoeren(los, halt):
     """Hört zu, bis gestoppt wird. Reisst die Verbindung ab oder kommen keine Daten mehr, zeigt es das an und
     versucht es weiter. Klappt es von Anfang an nicht, kommt der Fehler zurück."""
     lief = False
@@ -1106,7 +1171,7 @@ def weiter_hoeren(los):
                 return asyncio.run(los())
             except (kern.Abbruch, OSError, asyncio.TimeoutError, WebSocketException) as e:
                 lief = lief or bool(Z["live"])
-                if stopp.is_set():
+                if halt.is_set():
                     return
                 if not lief:
                     raise
@@ -1115,16 +1180,16 @@ def weiter_hoeren(los):
                 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
                     setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
                 setze(status="Empfang unterbrochen, das Programm versucht es weiter")
-                if stopp.wait(2):
+                if halt.wait(2):
                     return
     finally:
-        if Z["getrennt"]:
+        if Z["getrennt"] and halt is stopp:
             setze(getrennt=False, warnung=None)
 
 
 def adsb_faden():
     """Modul ADS-B. Läuft wie ein Empfangstest, eine ISS-Aufnahme beendet es also von selbst."""
-    faden = None
+    faden, halt = None, stopp
     kern.wach_halten(True)
     try:
         with sperre:
@@ -1134,8 +1199,9 @@ def adsb_faden():
         setze(adsb={"pro_s": 0, "gesehen": 0, "meldungen": 0, "rate": 0, "liste": []})
         faden = modul_adsb.AdsbFaden(lambda a: setze(adsb=a), wasserfall)
         flugzeuge_frueher[:] = [faden.frueher_liste]
-        weiter_hoeren(lambda: modul_adsb.hoeren(melden, stopp, faden, wuensche_sichern))
-        setze(status="ADS-B beendet")
+        weiter_hoeren(lambda: modul_adsb.hoeren(nur_solange(halt), halt, faden, wuensche_sichern), halt)
+        if halt is stopp:
+            setze(status="ADS-B beendet")
     except Exception as e:
         traceback.print_exc()
         setze(warnung=f"ADS-B: {e}", status="")
@@ -1147,15 +1213,21 @@ def adsb_faden():
         kern.wach_halten(False)
         for f in ("antenne", "lna"):               # wieder die Werte für die ISS anzeigen
             frisch.pop(f, None)
-        setze(phase="bereit", adsb=None, frequenz=sstv_hz() / 1e6)
+        if halt is stopp:
+            setze(phase="bereit", adsb=None, frequenz=sstv_hz() / 1e6)
         weck.set()
 
 
 flugzeuge_frueher = []           # liefert die Flugzeuge, die nicht mehr zu hören sind
 
 
+def nur_solange(halt):
+    """Wurde ein klemmender Empfang abgehängt, ändert er an der Anzeige nichts mehr."""
+    return lambda art, wert: melden(art, wert) if halt is stopp else None
+
+
 def empfang_faden(mhz):
-    aprs = None
+    aprs, halt = None, stopp
     kern.wach_halten(True)
     try:
         with sperre:
@@ -1164,17 +1236,19 @@ def empfang_faden(mhz):
         aprs = AprsFaden(kanal) if kanal else None
         setze(live=None, warnung=None, frequenz=mhz, **({} if aprs else {"aprs": None}))
         verstaerkung_anwenden(mhz)
-        weiter_hoeren(lambda: kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
-        setze(status="Empfang beendet")
+        weiter_hoeren(lambda: kern.mithoeren(mhz * 1e6, nur_solange(halt), halt, aprs and aprs.iq), halt)
+        if halt is stopp:
+            setze(status="Empfang beendet")
     except Exception as e:
         traceback.print_exc()
         setze(warnung=f"Empfang: {e}", status="")
     finally:
         if aprs:
             aprs.aus = True
-        setze(frequenz=sstv_hz() / 1e6)
         kern.wach_halten(False)
-        setze(phase="bereit")
+        if halt is stopp:
+            setze(frequenz=sstv_hz() / 1e6)
+            setze(phase="bereit")
 
 
 def bergprofil():
@@ -1227,20 +1301,44 @@ def aufnahme_fortsetzen():
 
 
 def starten(art, flug=None):
-    if Z["phase"] == "empfang":                    # Empfangstest macht einer Aufnahme Platz
+    global stopp, danach, plan
+    wartete = None
+    if Z["phase"] == "wartet" and art == "empfang":              # Empfang, während eine Aufnahme wartet
+        wartete = flug_finden(Z["ueberflug"])
+        if rest_bis(wartete) <= RESERVE_S:
+            raise kern.Abbruch("Gleich beginnt die Aufnahme, danach geht der Empfang wieder.")
+    if (plan or wartete) and art not in ("empfang", "aufnahme"):
+        raise kern.Abbruch("Das geht erst, wenn keine Aufnahme eingeschaltet ist.")
+    if Z["phase"] == "empfang" or wartete:         # Empfang macht einer Aufnahme Platz
+        if art == "aufnahme":
+            danach = "adsb" if adsb_an() else Z["frequenz"]
         stopp.set()
-        ende = time.monotonic() + 10
+        ende = time.monotonic() + (20 if art == "aufnahme" else 10)
         while Z["phase"] != "bereit" and time.monotonic() < ende:
             time.sleep(0.1)
+        if Z["phase"] == "empfang" and art == "aufnahme":        # er klemmt: abhängen, die Aufnahme hat Vorrang
+            print("Der Empfang endet nicht, die Aufnahme beginnt trotzdem.")
+            with sperre:
+                stopp = threading.Event()
+                Z.update(phase="bereit", adsb=None, getrennt=False)
     with sperre:
         if Z["update"].get("laeuft") == "start":
             raise kern.Abbruch("Die neue Version startet gerade. Bitte einen Moment warten.")
         if Z["phase"] != "bereit":
             raise kern.Abbruch("Es läuft schon etwas. Zuerst stoppen.")
         Z["phase"] = "wartet" if art == "aufnahme" else art
+        if art == "aufnahme":
+            Z["ueberflug"] = ms(flug[0])
         Z["von_selbst"] = False
         Z["status"] = ""
     stopp.clear()
+    if art != "aufnahme":
+        danach = None
+    if wartete:
+        planen(wartete)
+    elif art == "aufnahme":
+        plan = None
+        setze(geplant=None)
     ziel, args = (vorfuehrung, ()) if art == "vorfuehrung" else (adsb_faden, ()) if flug == "adsb" \
         else (empfang_faden, (flug,)) if art == "empfang" \
         else (antennentest_faden, ()) if art == "antennentest" else (aufnahme_faden, (art, flug))
@@ -1411,7 +1509,7 @@ def aufnahmen_loeschen(namen):
     with sperre:
         if Z["phase"] in ("aufnahme", "test", "dekodieren") or Z["dekodiert"]:
             raise kern.Abbruch("Gerade wird aufgenommen oder dekodiert. Bitte danach löschen.")
-        if Z["phase"] == "wartet" and Z["ueberflug"] and Z["ueberflug"] - ms(kern.jetzt()) < 300_000:
+        if (auf := Z["ueberflug"] or Z["geplant"]) and auf - ms(kern.jetzt()) < 300_000:
             raise kern.Abbruch("Gleich beginnt eine Aufnahme. Bitte danach löschen.")
     # ohne Sperre: Windows kann hier länger brauchen oder nachfragen
     papierkorb(pfade + [j for j in (p.with_suffix(".json") for p in pfade) if j.is_file()])
@@ -1607,7 +1705,7 @@ def selbst_aktualisieren():
     with sperre:
         if Z["update"].get("laeuft"):
             return
-        if Z["phase"] not in ("bereit", "empfang") or Z["dekodiert"] or Z["film"]:
+        if not ungebunden() or Z["dekodiert"] or Z["film"]:
             raise kern.Abbruch("Das geht erst, wenn keine Aufnahme läuft oder eingeschaltet ist.")
         Z["update"] = {**Z["update"], "laeuft": "laden"}
 
@@ -1616,7 +1714,7 @@ def selbst_aktualisieren():
         fehler = None
         try:
             namen = aktualisieren.laden(neu, ablage)
-            if Z["phase"] not in ("bereit", "empfang") or Z["dekodiert"] or Z["film"]:
+            if not ungebunden() or Z["dekodiert"] or Z["film"]:
                 raise aktualisieren.Fehler("Inzwischen läuft eine Aufnahme. Bitte später nochmals aktualisieren.")
             setze(update={**Z["update"], "laeuft": "start"})
             zurueck = aktualisieren.einsetzen(ORDNER, ablage, namen, VERSION)
@@ -1729,10 +1827,15 @@ def film_stand(d):
     film_setzen(**{k: d[k] for k in ("bereit", "name", "zu", "fehler") if k in d})
 
 
+def ungebunden():
+    """Keine Aufnahme läuft oder ist eingeschaltet."""
+    return Z["phase"] in ("bereit", "empfang") and not plan
+
+
 def befehl(name, d):
     global testdauer
     if name == "aufnahme":
-        starten("aufnahme", flug_finden(int(d["auf"])))
+        einschalten(flug_finden(int(d["auf"])))
     elif name in ("test", "vorfuehrung", "antennentest"):
         if name == "test" and Z["phase"] in ("bereit", "empfang"):
             testdauer = min(300, max(10, int(d.get("dauer") or 40)))
@@ -1820,19 +1923,25 @@ def befehl(name, d):
                      and (wahl == "alle" or modus(ms(f[1][0])) == "sstv")]
             speicher_pruefen(len(heute))
             setze(warnung=speicher_text or (None if naechster_flug() else "In den nächsten 3 Tagen gibt es keinen passenden Überflug."))
+        if plan and wahl == "sstv" and modus(ms(plan[1][0])) != "sstv":
+            planen(None)
         if Z["phase"] == "wartet":
             if wahl == "sstv" and modus(Z["ueberflug"]) != "sstv":      # wartet auf einen Überflug, der nicht mehr gewünscht ist
                 stopp.set()
             else:
                 setze(status=wartetext())
         weck.set()
-    elif name == "stopp":
+    elif name == "ausschalten" and Z["phase"] != "wartet":       # die Aufnahme, der Empfang läuft weiter
+        zuletzt_merken(alle=None)
+        if plan:
+            planen(None)
+    elif name in ("stopp", "ausschalten"):
         if Z["phase"] == "wartet":
             zuletzt_merken(alle=None)
         setze(von_selbst=False)
         stopp.set()
     elif name == "standort":
-        if Z["phase"] not in ("bereit", "empfang"):
+        if not ungebunden():
             raise kern.Abbruch("Solange eine Aufnahme läuft oder eingeschaltet ist, bleibt der Standort, wie er ist.")
         if Z["gelaende"] and Z["gelaende"]["laeuft"]:
             raise kern.Abbruch("Das Bergprofil wird gerade berechnet. Bitte kurz warten.")
@@ -1847,14 +1956,14 @@ def befehl(name, d):
         modul_adsb.standort_neu()
         fluege_rechnen()
     elif name == "mindest":
-        if Z["phase"] not in ("bereit", "empfang"):
+        if not ungebunden():
             raise kern.Abbruch("Während einer Aufnahme bleibt die Mindesthöhe, wie sie ist.")
         kern.MINDEST[kern.feld()] = max(0, min(80, int(d["grad"])))
         kern.standort_sichern()
         fluege_rechnen()
     elif name == "bergprofil":
         with sperre:
-            if Z["phase"] not in ("bereit", "empfang"):
+            if not ungebunden():
                 raise kern.Abbruch("Solange eine Aufnahme läuft oder eingeschaltet ist, geht das Bergprofil nicht.")
             if not kern.GENAU:
                 raise kern.Abbruch("Für das Bergprofil braucht es den genauen Punkt. Bitte wähle ihn auf der Karte.")
@@ -2139,7 +2248,7 @@ def main():
         basis = f"http://127.0.0.1:{PORT}/api/"
         try:
             alt = json.load(urllib.request.urlopen(basis + "stand", timeout=3))
-            if alt.get("version") != VERSION and alt["phase"] == "empfang":      # nur Empfangstest: beenden
+            if alt.get("version") != VERSION and alt["phase"] == "empfang" and not alt.get("geplant"):      # nur Empfang: beenden
                 urllib.request.urlopen(urllib.request.Request(basis + "stopp", b"{}", {"X-ISS": "1"}), timeout=3)
                 time.sleep(3)
                 alt = json.load(urllib.request.urlopen(basis + "stand", timeout=3))
@@ -2218,11 +2327,13 @@ def main():
             threading.Thread(target=bahn, daemon=True).start()
         aufnahme_fortsetzen()
         serie_weiter()
-        if gemerkt and Z["phase"] == "bereit":     # der Überflug ist schon vorbei
+        if gemerkt and (Z["phase"] == "bereit" or Z["phase"] == "wartet" and Z["ueberflug"] and
+                        Z["ueberflug"] / 1000 - time.time() > RESERVE_S + kern.VORLAUF_S + 30):      # bis kurz vor dem Überflug läuft der Empfang
             setze(von_selbst=True)
         waechter()
     film_fenster.schliessen(FILM_PROFIL)           # falls das Programm beim letzten Mal abgebrochen ist
     threading.Thread(target=anfang, daemon=True).start()
+    threading.Thread(target=plan_waechter, daemon=True).start()
     threading.Thread(target=schluss_waechter, daemon=True).start()
     threading.Thread(target=film_waechter, daemon=True).start()
     threading.Thread(target=update_waechter, daemon=True).start()

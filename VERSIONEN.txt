@@ -4,6 +4,8 @@ Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
 1.8.1    01.01.2027
+  - Empfang und iGate laufen bei eingeschalteter Aufnahme weiter, bis 4 Minuten vor dem Aufgang der ISS. Nach der
+    Aufnahme startet der Empfang von selbst wieder. Klemmt er, beginnt die Aufnahme trotzdem
   - Die Seite "Live" sagt, dass nach diesem Ueberflug von selbst der naechste folgt ("Alle Ueberfluege aufnehmen")
   - Wartet das Programm auf einen SSTV-Ueberflug, steht rechts das Bild statt der alten APRS-Liste
 

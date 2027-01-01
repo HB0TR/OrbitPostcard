@@ -45,7 +45,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - reception starts by itself, when the program starts and when you choose a module; a bar counts down until SDRconnect is ready
 - gain automatic or by hand, shown in dB, remembered separately for each module
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
-- records all passes one after another if you want, and checks the free disk space
+- records all passes one after another if you want, checks the free disk space, and keeps receiving and feeding the iGate in between
 - continues an enabled automatic recording after a restart and decodes the first part afterwards if the program crashed
 - if SDRconnect fails while listening, the program shows it and continues receiving by itself
 - can film the pass from its own screen, invisibly in the background (screen video without sound, the sound is saved as a separate WAV file)
