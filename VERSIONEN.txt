@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.4.3    01.01.2027
+  - Anleitung im Programm und Seite auf GitHub ergaenzt: Start ohne Internet, Anmeldetest und Zustand des iGates,
+    Zeit der letzten Update-Abfrage, Empfang von selbst, Verstaerkung in dB. Neue Bilder vom Programmfenster
+
 1.4.2    01.01.2027
   - In den Einstellungen steht bei der Version, wann das Programm zuletzt auf GitHub nachgesehen hat
   - Neuer Schalter "Nach neuer Version suchen". Ausgeschaltet fragt das Programm GitHub nicht mehr, auch nicht beim Start

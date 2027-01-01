@@ -16,15 +16,15 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.4.2. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
+> **Status:** 1.4.3. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
 Choose the module at the top of the window. It remembers your last settings.
 
 - **SSTV:** images from the ISS, with countdown, sky map and automatic recording
-- **APRS:** packet radio from the ISS and from ground stations, with a map
-- **ADS-B (new):** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
+- **APRS:** packet radio from the ISS (437.825 MHz) and from ground stations (144.800 MHz), switchable, with a map and an iGate
+- **ADS-B:** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
 
 ![ADS-B module with simulated aircraft](docs/adsb-en.png)
 
@@ -36,13 +36,18 @@ Choose the module at the top of the window. It remembers your last settings.
 - automatic recording of audio and raw IQ, with Doppler correction
 - live Robot 36 SSTV decoding, followed by a thorough second pass over two independent signal paths
 - APRS decoding (1200 baud) with map, text and CSV export
+- optional receive-only APRS iGate that forwards packets to APRS-IS
 - switches to the ISS APRS frequency by itself outside SSTV events
 - calculates the mountains around your location from terrain data and shows how long the ISS is really in clear view
 - minimum pass elevation, adjustable per location
+- reception starts by itself, when the program starts and when you choose a module
+- gain automatic or by hand, shown in dB, remembered separately for each module
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - continues an enabled automatic recording after a restart
 - can film the pass from its own screen, invisibly in the background (screen video without sound, the sound is saved as a separate WAV file)
 - fills in the ARISS image form in a separate browser window, using the details stored once in the settings. You check it and send it yourself. The program notes which images you have submitted
+- tells you about newer versions and installs them after a click, can be switched off
+- starts and receives without internet too, using the orbital data saved last
 - user interface in English and German, switchable at the top right
 
 ## Requirements
