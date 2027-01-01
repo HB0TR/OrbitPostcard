@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.5.1    01.01.2027
+  - Der Empfang beginnt nach dem Programmstart frueher. Bisher wartete das Programm immer 40 Sekunden,
+    weil SDRconnect erst Befehle annimmt, wenn der Empfaenger eingeschaltet ist
+
 1.5.0    01.01.2027
   - APRS: Wetterdaten lesbar, mit Temperatur, Feuchte, Luftdruck, Wind, Boeen, Regen und Sonne in metrischen Einheiten
   - APRS: Telemetrie lesbar, mit den Namen, Einheiten und Umrechnungen der Station. Das Programm merkt sie sich.

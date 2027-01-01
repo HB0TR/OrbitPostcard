@@ -48,7 +48,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.5.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.5.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -382,8 +382,9 @@ def sdr_minimieren():
     fenster_stellen(r"SDRconnect \d", 7, 6)
 
 
-def sdr_pruefen():
-    """Fragt SDRconnect kurz ab. Läuft nie während einer Aufnahme."""
+def sdr_pruefen(wecken=False):
+    """Fragt SDRconnect kurz ab. Läuft nie während einer Aufnahme. Mit wecken schaltet es den Empfänger ein:
+    Vorher meldet SDRconnect nach seinem Start, dass es keine Befehle annimmt."""
     if not port_offen():
         return "kein_websocket" if sdr_laeuft() else "aus"
     try:
@@ -413,6 +414,24 @@ def sdr_pruefen():
             steuerung = str(e.pop("can_control", "")).lower() != "false"
             if e:
                 melden("empfaenger", e)
+            if wecken and not steuerung:
+                frage("device_stream_enable", "", "true")
+                ende = time.monotonic() + 3
+                while not steuerung and time.monotonic() < ende:
+                    time.sleep(0.3)
+                    frage("get_property", "can_control")
+                    while time.monotonic() < ende:
+                        try:
+                            m = json.loads(ws.recv(timeout=0.5))
+                        except TimeoutError:
+                            break
+                        except (ValueError, TypeError):
+                            continue
+                        if m.get("event_type") == "get_property_response" and m.get("property") == "can_control":
+                            steuerung = str(m.get("value")).lower() != "false"
+                            break
+                print(f"Empfänger eingeschaltet, {time.monotonic() - letzter_start:.0f} s nach dem Start: "
+                      + ("bereit" if steuerung else "noch keine Steuerung"))
             return "bereit" if steuerung else "ohne_steuerung"
     except Exception as e:
         print("Prüfung:", repr(e))
@@ -444,10 +463,11 @@ def waechter():
     doppelt = 0.0
     while True:
         if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
-            s = sdr_pruefen()
+            frisch = time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40
+            s = sdr_pruefen(wecken=frisch and Z["von_selbst"] and Z["phase"] == "bereit")
             if s == "aus" and WIN and not any(p.exists() for p in SDRCONNECT):
                 s = "fehlt"
-            if s in ("kein_websocket", "ohne_steuerung") and (time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40):
+            if s in ("kein_websocket", "ohne_steuerung") and frisch:
                 s = "startet"                      # kurz nach dem Start nimmt SDRconnect noch keine Befehle an
             elif s == "aus" and 0 < time.monotonic() - letzter_start < 10:
                 s = "startet"                      # Windows zeigt das neue Programm noch nicht an
