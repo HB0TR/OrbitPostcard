@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.4.2    01.01.2027
+  - In den Einstellungen steht bei der Version, wann das Programm zuletzt auf GitHub nachgesehen hat
+  - Neuer Schalter "Nach neuer Version suchen". Ausgeschaltet fragt das Programm GitHub nicht mehr, auch nicht beim Start
+  - Der Empfang beginnt erst, wenn SDRconnect Befehle annimmt. Bisher schlug der Start gleich nach dem Oeffnen fehl
+  - Der Empfang wartet beim Start nicht mehr auf die Bahndaten, falls das Internet fehlt oder nicht antwortet
+
 1.4.1    01.01.2027
   - Nach dem Programmstart beginnt der Empfang von selbst mit dem zuletzt gewaehlten Modul, bisher erst beim Umschalten.
     Eine eingeschaltete automatische Aufnahme hat Vorrang. Wer den Empfang stoppt, dem bleibt er gestoppt

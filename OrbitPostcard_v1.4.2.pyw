@@ -47,7 +47,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.4.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.4.2"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -74,7 +74,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "von_selbst": False,                           # nach dem Programmstart einmal selbst empfangen
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "update_auto": True, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
@@ -395,7 +395,7 @@ def sdr_pruefen():
             if gesetzt:
                 time.sleep(0.4)
             namen = ("active_antenna", "valid_antennas", "lna_state", "lna_state_min", "lna_state_max",
-                     "audio_mute", "audio_volume_percent")
+                     "audio_mute", "audio_volume_percent", "can_control")
             for n in namen:
                 frage("get_property", n)
             e, ende = {}, time.monotonic() + 3
@@ -408,9 +408,10 @@ def sdr_pruefen():
                     continue
                 if m.get("event_type") == "get_property_response" and m.get("property") in namen:
                     e[m["property"]] = m.get("value")
+            steuerung = str(e.pop("can_control", "")).lower() != "false"
             if e:
                 melden("empfaenger", e)
-            return "bereit"
+            return "bereit" if steuerung else "ohne_steuerung"
     except Exception as e:
         print("Prüfung:", repr(e))
     return "kein_websocket"
@@ -444,8 +445,10 @@ def waechter():
             s = sdr_pruefen()
             if s == "aus" and WIN and not any(p.exists() for p in SDRCONNECT):
                 s = "fehlt"
-            if s == "kein_websocket" and (time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40):
-                s = "startet"
+            if s in ("kein_websocket", "ohne_steuerung") and (time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40):
+                s = "startet"                      # kurz nach dem Start nimmt SDRconnect noch keine Befehle an
+            elif s == "ohne_steuerung":
+                s = "bereit"                       # danach sagt der Empfang selbst, was fehlt
             if s in ("aus", "bereit"):
                 seit = time.time() if s == "aus" else 0
             if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
@@ -1243,7 +1246,7 @@ def stand():
     z["version"] = VERSION
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
-    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs")}
+    z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
         sstv[:] = zeitraum_laden()
@@ -1338,19 +1341,28 @@ def update_pruefen():
             m = re.search(r"^(\d+\.\d+\.\d+)\s", a.read(20_000).decode("utf-8", "replace"), re.M)
         if m:
             setze(update={"geprueft": True, "neu": m[1] if nummer(m[1]) > nummer(VERSION) else None})
+            zuletzt_merken(update_ms=round(time.time() * 1000))
     except Exception as e:                         # ohne Internet geht alles andere weiter
         print("Update-Prüfung:", repr(e))
+
+
+update_weck = threading.Event()
 
 
 def update_waechter():
     """Kurz nach dem Start und danach zweimal am Tag, nie während einer Aufnahme. Ohne Antwort später nochmals."""
     time.sleep(5)
     while True:
+        if not Z["update_auto"]:                   # ausgeschaltet: erst wieder nach dem Einschalten fragen
+            update_weck.wait()
+        update_weck.clear()
+        if not Z["update_auto"]:
+            continue
         while Z["phase"] not in ("bereit", "wartet", "empfang") or Z["update"].get("laeuft"):
             time.sleep(5)
         setze(update={"geprueft": False, "neu": Z["update"]["neu"]})
         update_pruefen()
-        time.sleep(12 * 3600 if Z["update"]["geprueft"] else 900)
+        update_weck.wait(12 * 3600 if Z["update"]["geprueft"] else 900)
 
 
 def selbst_aktualisieren():
@@ -1602,6 +1614,11 @@ def befehl(name, d):
         utc = [dt.datetime.fromtimestamp(x / 1000, dt.timezone.utc).isoformat() for x in (von, bis)]
         ZEITRAUM.write_text(json.dumps({"von": utc[0], "bis": utc[1]}), encoding="utf-8")
         sstv[:] = [von, bis]
+    elif name == "update_auto":
+        setze(update_auto=bool(d.get("an")))
+        zuletzt_merken(update_auto=Z["update_auto"])
+        if Z["update_auto"]:
+            update_weck.set()
     elif name == "bahndaten":
         kern.bahndaten_laden()
         fluege_rechnen()
@@ -1884,8 +1901,9 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung") if k in alt})
-        setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")))
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto") if k in alt})
+        setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
+              update_auto=bool(zuletzt.get("update_auto", True)))
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     verstaerkung_laden(alt)
@@ -1904,13 +1922,18 @@ def main():
             threading.Thread(target=sdr_sichern, daemon=True).start()
         except Exception as e:
             print("SDRconnect:", e)
-        try:                                       # CelesTrak sperrt, wer zu oft lädt
-            alt = time.time() - kern.TLE_DATEI.stat().st_mtime if kern.TLE_DATEI.exists() else 1e9
-            if alt > 6 * 3600:
-                kern.bahndaten_laden()
-        except Exception as e:
-            print(e)
-        fluege_rechnen()
+        def bahn():
+            try:                                   # CelesTrak sperrt, wer zu oft lädt
+                alt = time.time() - kern.TLE_DATEI.stat().st_mtime if kern.TLE_DATEI.exists() else 1e9
+                if alt > 6 * 3600:
+                    kern.bahndaten_laden()
+            except Exception as e:
+                print(e)
+            fluege_rechnen()
+        if gemerkt:                                # eine Aufnahme braucht die frischen Bahndaten zuerst
+            bahn()
+        else:                                      # ohne Antwort aus dem Internet soll der Empfang nicht warten
+            threading.Thread(target=bahn, daemon=True).start()
         aufnahme_fortsetzen()
         if gemerkt and Z["phase"] == "bereit":     # der Überflug ist schon vorbei
             setze(von_selbst=True)
