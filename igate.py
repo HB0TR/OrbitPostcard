@@ -31,48 +31,108 @@ SPERRE = {"TCPIP", "TCPXX", "NOGATE", "RFONLY"}
 
 version = "0"
 an, ruf, passcode = False, "", ""
-zustand, anzahl = "aus", 0
+zustand, anzahl, ausgelassen = "aus", 0, 0      # ausgelassen: nach den Regeln nicht weitergegeben
 letzte = deque(maxlen=12)
+anmeldung = ""                                  # Antwort des Servers: laeuft, gueltig, ungueltig, unbekannt
 _laufend, _aenderung = 0, 0                     # Zahl der laufenden APRS-Empfänge, Zähler für neue Angaben
 _schlange = deque(maxlen=200)
 
 
 def laden(v):
-    global an, ruf, passcode, version
+    global an, ruf, passcode, version, anmeldung
     version = v
     try:
         d = json.loads(DATEI.read_text(encoding="utf-8"))
         ruf, passcode = str(d["ruf"]), str(d["passcode"])
         an = bool(d.get("an")) and _gueltig(ruf, passcode)
+        anmeldung = "gueltig" if d.get("gueltig") else ""
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         ruf = passcode = ""
     threading.Thread(target=_faden, daemon=True).start()
 
 
 def _gueltig(r, p):
-    return bool(RUF.match(r) and re.fullmatch(r"\d{1,5}", p) and int(p) <= 32767)
+    return bool(RUF.match(r) and r.split("-")[0] not in ("N0CALL", "NOCALL") and re.fullmatch(r"\d{1,5}", p) and int(p) <= 32767)
 
 
 def einstellen(ein, neu_ruf=None, neu_code=None):
     """Ohne neue Angaben wird nur geschaltet. Ein leerer Passcode lässt den gespeicherten stehen."""
-    global an, ruf, passcode, _aenderung
+    global an, ruf, passcode, _aenderung, anmeldung
     r, p = ruf, passcode
     if neu_ruf is not None:
         r = str(neu_ruf).strip().upper()
         r = r[:-2] if r.endswith("-0") else r
     if str(neu_code or "").strip():
         p = str(neu_code).strip()
-    if ein and not _gueltig(r, p):
+    if (ein or neu_ruf is not None) and not _gueltig(r, p):
         raise kern.Abbruch("Bitte Rufzeichen und Passcode prüfen.")
-    DATEI.parent.mkdir(parents=True, exist_ok=True)
-    DATEI.write_text(json.dumps({"an": bool(ein), "ruf": r, "passcode": p}), encoding="utf-8")
     an, ruf, passcode = bool(ein), r, p
+    if neu_ruf is not None:
+        anmeldung = "laeuft"
+    _sichern()
     _aenderung += 1
+    if neu_ruf is not None:
+        threading.Thread(target=_pruefen_lassen, args=(_aenderung,), daemon=True).start()
+
+
+def _sichern():
+    DATEI.parent.mkdir(parents=True, exist_ok=True)
+    DATEI.write_text(json.dumps({"an": an, "ruf": ruf, "passcode": passcode, "gueltig": anmeldung == "gueltig"}), encoding="utf-8")
+
+
+def _antwort(wert):
+    """Merkt sich, ob der Server Rufzeichen und Passcode angenommen hat."""
+    global anmeldung
+    if anmeldung != wert:
+        anmeldung = wert
+        if passcode:
+            _sichern()
+
+
+def _pruefen_lassen(nr):
+    """Nach dem Speichern: meldet sich kurz an, ohne ein Paket zu senden. Läuft das iGate gerade, zählt dessen neue Anmeldung,
+    denn der Server lässt jedes Rufzeichen nur einmal zu."""
+    if an and _laufend > 0:
+        ende = time.monotonic() + 25
+        while time.monotonic() < ende and _aenderung == nr and anmeldung == "laeuft":
+            time.sleep(0.2)
+        wert = "unbekannt" if anmeldung == "laeuft" else anmeldung
+    else:
+        wert = "unbekannt"
+        for ziel in SERVER:
+            try:
+                with socket.create_connection(ziel, timeout=5) as s:
+                    wert = "gueltig" if _anmelden(s, ruf) else "ungueltig"
+                break
+            except OSError as e:
+                print("APRS-IS, Anmeldung prüfen:", repr(e))
+    if _aenderung == nr or anmeldung == "laeuft":
+        _antwort(wert)
+
+
+def _anmelden(s, mein):
+    """Schickt die Anmeldung und wartet höchstens 8 s auf die Antwort. True: angenommen, False: abgelehnt."""
+    s.sendall(f"user {mein} pass {passcode} vers OrbitPostcard {version}\r\n".encode())
+    s.settimeout(1)
+    rest, ende = b"", time.monotonic() + 8
+    while time.monotonic() < ende:
+        try:
+            neu = s.recv(4096)
+        except TimeoutError:
+            continue
+        if not neu:
+            raise ConnectionError("Verbindung beendet")
+        rest = (rest + neu)[-4000:]
+        m = re.search(rb"# logresp \S+ (un)?verified[^\n]*\n", rest)
+        if m:
+            return not m[1]
+    raise ConnectionError("Server meldet sich nicht")
 
 
 def vergessen():
     """Löscht Rufzeichen und Passcode von diesem Computer."""
-    global an, ruf, passcode, _aenderung
+    global an, ruf, passcode, _aenderung, anmeldung
+    anmeldung = ""
     an, ruf, passcode = False, "", ""
     _aenderung += 1
     DATEI.unlink(missing_ok=True)
@@ -84,15 +144,19 @@ def empfang(laeuft):
 
 
 def stand():
-    return {"an": an, "ruf": ruf, "code_da": bool(passcode), "zustand": zustand if an else "aus", "anzahl": anzahl, "letzte": list(letzte)}
+    return {"an": an, "ruf": ruf, "code_da": bool(passcode), "zustand": zustand if an else "aus", "anmeldung": anmeldung, "anzahl": anzahl, "ausgelassen": ausgelassen,
+            "letzte": list(letzte)}
 
 
 def paket(roh):
     """Nimmt einen AX.25-Rahmen ohne Prüfsumme entgegen. Wartet nie."""
+    global ausgelassen
     if an:
         z = zeile(roh)
         if z:
             _schlange.append((time.monotonic(), z))
+        else:
+            ausgelassen += 1
 
 
 # ------------------------------------------------------------------ Regeln
@@ -163,28 +227,24 @@ def _verbindung(ziel, stand_nr):
     global zustand, anzahl
     mein = ruf
     with socket.create_connection(ziel, timeout=10) as s:
-        s.sendall(f"user {mein} pass {passcode} vers OrbitPostcard {version}\r\n".encode())
+        if not _anmelden(s, mein):
+            _antwort("ungueltig")
+            raise PermissionError                  # Passcode passt nicht zum Rufzeichen
+        _antwort("gueltig")
+        zustand = "sendet"
         s.settimeout(0.3)
-        rest, gehoert, angemeldet = b"", time.monotonic(), False
+        gehoert = time.monotonic()
         while an and _laufend > 0 and _aenderung == stand_nr:
             try:
                 neu = s.recv(4096)
                 if not neu:
                     raise ConnectionError("Verbindung beendet")
-                gehoert = time.monotonic()
-                *zeilen, rest = (rest + neu).split(b"\n")
-                rest = rest[-2000:]
-                for z in zeilen:
-                    m = None if angemeldet else re.match(rb"# logresp \S+ (un)?verified", z)
-                    if m and m[1]:
-                        raise PermissionError       # Passcode passt nicht zum Rufzeichen
-                    if m:
-                        angemeldet, zustand = True, "sendet"
+                gehoert = time.monotonic()          # der Inhalt ist für ein reines Empfangs-iGate ohne Bedeutung
             except TimeoutError:
                 pass
-            if time.monotonic() - gehoert > (STILL_S if angemeldet else 20):
+            if time.monotonic() - gehoert > STILL_S:
                 raise ConnectionError("Server meldet sich nicht")
-            while angemeldet and _schlange:
+            while _schlange:
                 t, (von, kopf, inhalt) = _schlange.popleft()
                 satz = kopf + f",qAO,{mein}:".encode() + inhalt + b"\r\n"
                 if time.monotonic() - t > ALT_S or len(satz) > 512:

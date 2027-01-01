@@ -3,6 +3,20 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.4.0    01.01.2027
+  - Der Reiter "Aufnahme" heisst neu "Live", auf Deutsch und Englisch
+  - Die Angaben unter der APRS- und der Flugzeugkarte haben eine feste Hoehe, die Karte springt beim Auswaehlen nicht mehr.
+    Laengere Angaben lassen sich im Feld scrollen
+  - Verstaerkung bei SSTV und APRS gleich bedienbar wie bei ADS-B: "Auto" oder "Manuell" mit Schieber, rechts beim Empfang.
+    SSTV, APRS ISS, APRS 144.800 und ADS-B merken sich ihre Werte getrennt. Der Schieber in den Einstellungen entfaellt
+  - Anzeige in dB statt als Stufe, 0 dB ist die hoechste Verstaerkung. Werte aus der SDRplay API Specification v3.15 fuer
+    den RSP2, bei anderen Geraeten steht weiter die Stufe
+  - Bergprofil und Standort lassen sich auch aendern, waehrend der Empfang laeuft. Nur bei einer Aufnahme bleiben sie
+    gesperrt, mit Hinweis
+  - APRS-Seite: gut sichtbar, ob das iGate verbunden ist, wie viele Pakete es weitergegeben hat und wann das letzte
+  - Das iGate hat in den Einstellungen ein eigenes Kaestchen mit Rufzeichen und Passcode. Beim Speichern prueft
+    es beim Server, ob beide zusammenpassen, ohne Pakete zu senden. Die Adresse des NASA-Livestreams steht dafuer beim Schalter unter "Adresse"
+
 1.3.0    01.01.2027
   - APRS-iGate, nur Empfang: gibt empfangene APRS-Pakete an das Netz APRS-IS weiter, aus dem auch aprs.fi seine Daten
     holt. Am Anfang aus. Rufzeichen und Passcode traegst du unter Einstellungen bei "Schalter" ein, beides bleibt auf

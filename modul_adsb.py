@@ -52,6 +52,15 @@ def automatik(an):
     auftraege.append(("lna_state", "0" if an else wunsch["lna_state"]))
 
 
+_laufend = []                                  # der Dekoder, der gerade läuft
+
+
+def standort_neu():
+    """Der Standort hat während des Empfangs gewechselt: Entfernungen ab jetzt von dort."""
+    for f in _laufend:
+        f.himmel.standort = kern.PUNKT
+
+
 def _merken():
     EINSTELLUNGEN.write_text(json.dumps({**wunsch, "auto": auto}), encoding="utf-8")
 
@@ -67,6 +76,7 @@ class AdsbFaden:
         self.offen = []                         # noch nicht in der Tabelle, zum Beispiel weil Excel sie sperrt
         self.zeigen, self.stuecke, self.wartend, self.aus = zeigen, deque(), 0, False
         self.himmel = adsb_dekoder.Himmel(kern.PUNKT)
+        _laufend[:] = [self]
         self.dekoder, self.rate, self.verworfen, self.werte = None, 0, 0, 0
         self.pro_s, self.zeiten = 0, deque()
         self.impulse = deque()                  # (Zeit, Anzahl) der letzten 5 s

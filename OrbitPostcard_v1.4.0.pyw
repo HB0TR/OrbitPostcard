@@ -47,7 +47,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.3.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.4.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -73,7 +73,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "filmen": False, "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
@@ -680,6 +680,7 @@ def melden(art, wert):
                 return None
         e = {"antenne": wert.get("active_antenna"),
                           "antennen": [a.strip() for a in (wert.get("valid_antennas") or "").split(",") if a.strip()],
+                          "geraet": wert.get("active_device") or Z["empfaenger"].get("geraet"),
                           "lna": zahl("lna_state"), "min": zahl("lna_state_min"), "max": zahl("lna_state_max"),
                           "stumm": str(wert.get("audio_mute")).lower() == "true", "laut": sdr_zu_laut(zahl("audio_volume_percent"))}
         with sperre:
@@ -746,6 +747,7 @@ def aufnahme_faden(art, flug):
                 x = min(1, max(0, (t - start).total_seconds() / dauer))
                 return 87 * math.sin(math.pi * x), 243.0 if x < .5 else 65.0, \
                     kern.FREQUENZ_HZ + 10_000 * math.cos(math.pi * x)
+        verstaerkung_anwenden(frequenz / 1e6)
         setze(phase=art, status="Verbinde mit SDRconnect ...", frequenz=frequenz / 1e6)
         live = AprsFaden("APRS-ISS") if aprs else LiveFaden(48000, name)
         asyncio.run(kern.aufnehmen(ende, bahn, name, melden, stopp, None if aprs else live.ton, frequenz,
@@ -836,6 +838,49 @@ def antennentest_faden():
         setze(phase="bereit")
 
 
+KANAELE = ("sstv", "aprs-iss", "aprs-144")          # ADS-B merkt sich seine Werte in modul_adsb
+verstaerkung = {k: {"auto": True, "stufe": 0} for k in KANAELE}
+
+
+def kanal_von(mhz):
+    return "aprs-144" if abs(mhz - 144.8) < 0.006 else "aprs-iss" if abs(mhz - kern.APRS_HZ / 1e6) < 0.006 else "sstv"
+
+
+def verstaerkung_laden(alt):
+    """Bis 1.3.0 galt ein Wert für alles. Steht er nicht auf der höchsten Stufe, bleibt er als Handwert erhalten."""
+    try:
+        stufe = int(kern.wunsch.get("lna_state", 0))
+    except ValueError:
+        stufe = 0
+    for k in KANAELE:
+        try:
+            w = alt["verstaerkung"][k]
+            verstaerkung[k] = {"auto": bool(w["auto"]), "stufe": max(0, int(w["stufe"]))}
+        except (KeyError, TypeError, ValueError):
+            verstaerkung[k] = {"auto": stufe == 0, "stufe": stufe}
+
+
+def verstaerkung_anwenden(mhz):
+    """Vor dem Einrichten des Empfängers: Werte dieses Moduls nehmen."""
+    k = kanal_von(mhz)
+    w = verstaerkung[k]
+    kern.verstaerkung_auto = w["auto"]
+    kern.wunsch["lna_state"] = "0" if w["auto"] else str(w["stufe"])
+    setze(kanal=k)
+
+
+def verstaerkung_waehlen(k, auto, stufe):
+    """Auto oder Schieber beim Empfang. Gilt sofort und bleibt für diesen Kanal gemerkt, auch für die Aufnahme."""
+    if k not in KANAELE or k != Z["kanal"] or adsb_an() or Z["phase"] not in ("empfang", "aufnahme", "test"):
+        raise kern.Abbruch("Bitte zuerst den Empfang starten.")
+    e = Z["empfaenger"]
+    w = {"auto": bool(auto), "stufe": verstaerkung[k]["stufe"] if stufe is None else max(e.get("min") or 0, min(e.get("max") or 0, int(stufe)))}
+    verstaerkung[k] = w
+    zuletzt_merken(verstaerkung=dict(verstaerkung))
+    kern.verstaerkung_auto = w["auto"]
+    wuenschen({"lna_state": "0" if w["auto"] else str(w["stufe"])})
+
+
 def wuensche_sichern():
     try:
         WUENSCHE.write_text(json.dumps(kern.wunsch), encoding="utf-8")
@@ -884,6 +929,7 @@ def empfang_faden(mhz):
         kanal = next((n for n, f in (("APRS-144.800", 144.8), ("APRS-ISS", kern.APRS_HZ / 1e6)) if abs(mhz - f) < 0.006), None)
         aprs = AprsFaden(kanal) if kanal else None
         setze(live=None, warnung=None, frequenz=mhz, **({} if aprs else {"aprs": None}))
+        verstaerkung_anwenden(mhz)
         asyncio.run(kern.mithoeren(mhz * 1e6, melden, stopp, aprs and aprs.iq))
         setze(status="Empfang beendet")
     except Exception as e:
@@ -1193,7 +1239,7 @@ def stand():
     z["gelaende_da"] = kern.GENAU and not gelaende.fehlende(kern.GELAENDE, *kern.PUNKT)
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
-    z["adsb_auto"] = modul_adsb.auto
+    z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
@@ -1442,7 +1488,7 @@ def befehl(name, d):
     if name == "aufnahme":
         starten("aufnahme", flug_finden(int(d["auf"])))
     elif name in ("test", "vorfuehrung", "antennentest"):
-        if name == "test" and Z["phase"] == "bereit":
+        if name == "test" and Z["phase"] in ("bereit", "empfang"):
             testdauer = min(300, max(10, int(d.get("dauer") or 40)))
         starten(name)
     elif name == "empfang":
@@ -1462,7 +1508,9 @@ def befehl(name, d):
     elif name == "zuletzt":
         erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144")}
         zuletzt_merken(**{k: str(v)[:12] for k, v in d.items() if v in erlaubt.get(k, ()) or k == "tf"})
-    elif name == "adsbverstaerkung":               # Schalter und Schieber beim Empfang
+    elif name == "verstaerkung" and d.get("kanal") != "adsb":
+        verstaerkung_waehlen(d.get("kanal"), d.get("auto"), d.get("stufe"))
+    elif name == "verstaerkung":                   # Schalter und Schieber beim Empfang von ADS-B
         if not adsb_an():
             raise kern.Abbruch("Bitte zuerst den Empfang starten.")
         if d.get("auto"):
@@ -1511,14 +1559,11 @@ def befehl(name, d):
         film_stand(d)
     elif name == "filmfertig":
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
-    elif name == "lna":
-        e = Z["empfaenger"]
-        wuenschen({"lna_state": str(max(e["min"], min(e["max"], int(d["wert"]))))})
     elif name == "stopp":
         stopp.set()
     elif name == "standort":
-        if Z["phase"] != "bereit":
-            raise kern.Abbruch("Bitte zuerst Empfang oder Aufnahme beenden, dann den Standort ändern.")
+        if Z["phase"] not in ("bereit", "empfang"):
+            raise kern.Abbruch("Solange eine Aufnahme läuft oder eingeschaltet ist, bleibt der Standort, wie er ist.")
         if Z["gelaende"] and Z["gelaende"]["laeuft"]:
             raise kern.Abbruch("Das Bergprofil wird gerade berechnet. Bitte kurz warten.")
         if "breite" in d:
@@ -1529,6 +1574,7 @@ def befehl(name, d):
         setze(gelaende=None)
         if (Z["warnung"] or "").startswith(STANDORT_FEHLT[:20]):
             setze(warnung=None)
+        modul_adsb.standort_neu()
         fluege_rechnen()
     elif name == "mindest":
         if Z["phase"] not in ("bereit", "empfang"):
@@ -1538,8 +1584,8 @@ def befehl(name, d):
         fluege_rechnen()
     elif name == "bergprofil":
         with sperre:
-            if Z["phase"] != "bereit":
-                raise kern.Abbruch("Bitte zuerst Empfang oder Aufnahme beenden, dann das Bergprofil berechnen.")
+            if Z["phase"] not in ("bereit", "empfang"):
+                raise kern.Abbruch("Solange eine Aufnahme läuft oder eingeschaltet ist, geht das Bergprofil nicht.")
             if not kern.GENAU:
                 raise kern.Abbruch("Für das Bergprofil braucht es den genauen Punkt. Bitte wähle ihn auf der Karte.")
             if Z["gelaende"] and Z["gelaende"]["laeuft"]:
@@ -1832,12 +1878,14 @@ def main():
     kern.auftraege.extend((k, v) for k, v in kern.wunsch.items() if k.startswith("audio_"))
     adsblol.laden()
     igate.laden(VERSION)
+    alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")))
     except (OSError, ValueError, AttributeError, TypeError):
         pass
+    verstaerkung_laden(alt)
     setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
                       "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
     if not kern.STANDORT_DATEI.exists():

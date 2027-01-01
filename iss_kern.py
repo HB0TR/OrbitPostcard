@@ -276,6 +276,7 @@ class SDR:
     def __init__(self, ws):
         self.ws, self.werte, self.wav, self.iq_wav = ws, {}, None, None
         self.ton_hook = self.iq_hook = self.zu_stark = None
+        self.gesenkt, self.ruhig_seit = 0, 0.0         # Stufen, um die Auto die Verstärkung zurückgenommen hat
         self.vfo = FREQUENZ_HZ
         self.spek_stuecke, self.spek_laenge, self.mitte, self.spek_mitte = [], 0, MITTE_HZ, FREQUENZ_HZ
         self.spitze = self.frames = self.iq_frames = 0
@@ -391,11 +392,24 @@ class SDR:
                 fehler.append(name)
         return fehler
 
-    async def uebersteuerung(self, melden):
-        """Ist das Signal länger als 2 s zu stark, wird die Verstärkung eine Stufe zurückgenommen."""
+    async def uebersteuerung(self, melden, steigen=False):
+        """Ist das Signal länger als 2 s zu stark, wird die Verstärkung eine Stufe zurückgenommen.
+
+        steigen: nach 30 ruhigen Sekunden wieder eine Stufe hinauf. Nur beim Mithören, nie in einer Aufnahme."""
         t = time.monotonic()
         if str(self.werte.get("overload")).lower() != "true":
             self.zu_stark = None
+            if steigen and self.gesenkt and t - self.ruhig_seit > 30:
+                self.gesenkt, self.ruhig_seit = self.gesenkt - 1, t
+                try:
+                    stufe = int(await self.lesen("lna_state", 1))
+                except (TypeError, ValueError):
+                    return
+                if stufe > 0:
+                    print("Verstärkung wieder auf Stufe", stufe - 1)
+                    await self.setzen("lna_state", stufe - 1)
+                    await asyncio.sleep(0.3)
+                    await empfaenger_melden(self, melden)
         elif self.zu_stark is None:
             self.zu_stark = t
         elif t - self.zu_stark > 2:
@@ -406,6 +420,7 @@ class SDR:
                 return
             if stufe < ende:
                 print("Übersteuert, Verstärkung zurück auf Stufe", stufe + 1)
+                self.gesenkt, self.ruhig_seit = self.gesenkt + 1, t
                 await self.setzen("lna_state", stufe + 1)
                 await asyncio.sleep(0.3)
                 await empfaenger_melden(self, melden)
@@ -417,6 +432,7 @@ def wach_halten(an):
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000003 if an else 0x80000000)
 
 
+verstaerkung_auto = True      # gilt beim Mithören; eine Aufnahme ist immer vor Übersteuerung geschützt
 wunsch = {"lna_state": "0"}   # gemerkte Einstellungen; lna_state 0 = höchste Empfindlichkeit
 WASSERFALL_HZ = 15_000        # gezeigt werden so viele Hz links und rechts der Sendefrequenz
 wasserfall = lambda zeile: None        # wird vom Hauptprogramm gesetzt
@@ -426,7 +442,10 @@ auftraege = deque()          # (Eigenschaft, Wert), vom Fenster: Antenne und Ver
 async def auftraege_erledigen(sdr, melden):
     neu = False
     while auftraege:
-        await sdr.setzen(*auftraege.popleft())
+        name, wert = auftraege.popleft()
+        if name == "lna_state":
+            sdr.gesenkt, sdr.zu_stark = 0, None    # neue Wahl des Benutzers gilt
+        await sdr.setzen(name, wert)
         neu = True
     if neu:
         rauschsperre.gesetzt = None
@@ -438,7 +457,7 @@ async def auftraege_erledigen(sdr, melden):
 async def empfaenger_melden(sdr, melden):
     w = {n: await sdr.lesen(n, 1.5) for n in
          ("active_antenna", "valid_antennas", "lna_state", "lna_state_min", "lna_state_max",
-          "audio_mute", "audio_volume_percent")}
+          "audio_mute", "audio_volume_percent", "active_device")}
     if rauschsperre.an:                            # die Sperre schaltet stumm, nicht der Benutzer
         w["audio_mute"] = wunsch.get("audio_mute", "false")
     melden("empfaenger", w)
@@ -524,7 +543,8 @@ async def mithoeren(frequenz, melden, stopp, iq_hook=None):
             melden("status", "Empfang läuft, es wird nichts gespeichert")
             while not stopp.is_set() and not empf.done():
                 await auftraege_erledigen(sdr, melden)
-                await sdr.uebersteuerung(melden)
+                if verstaerkung_auto:
+                    await sdr.uebersteuerung(melden, steigen=True)
                 melden("live", {"mhz": frequenz / 1e6, "signal": sdr.werte.get("signal_power"),
                                 "snr": sdr.werte.get("signal_snr"), "ton_s": 0, "iq_mb": 0,
                                 "uebersteuert": str(sdr.werte.get("overload")).lower() == "true"})
