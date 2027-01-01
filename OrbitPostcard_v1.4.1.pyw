@@ -47,7 +47,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.4.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.4.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -72,6 +72,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
+    "von_selbst": False,                           # nach dem Programmstart einmal selbst empfangen
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
     "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
@@ -1004,6 +1005,7 @@ def starten(art, flug=None):
         if Z["phase"] != "bereit":
             raise kern.Abbruch("Es läuft schon etwas. Zuerst stoppen.")
         Z["phase"] = "wartet" if art == "aufnahme" else art
+        Z["von_selbst"] = False
         Z["status"] = ""
     stopp.clear()
     ziel, args = (vorfuehrung, ()) if art == "vorfuehrung" else (adsb_faden, ()) if flug == "adsb" \
@@ -1560,6 +1562,7 @@ def befehl(name, d):
     elif name == "filmfertig":
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
     elif name == "stopp":
+        setze(von_selbst=False)
         stopp.set()
     elif name == "standort":
         if Z["phase"] not in ("bereit", "empfang"):
@@ -1894,6 +1897,8 @@ def main():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
 
     def anfang():
+        gemerkt = bool(zuletzt.get("aufnahme"))    # eine eingeschaltete Aufnahme hat Vorrang
+        setze(von_selbst=not gemerkt)
         try:
             sdr_starten()
             threading.Thread(target=sdr_sichern, daemon=True).start()
@@ -1907,6 +1912,8 @@ def main():
             print(e)
         fluege_rechnen()
         aufnahme_fortsetzen()
+        if gemerkt and Z["phase"] == "bereit":     # der Überflug ist schon vorbei
+            setze(von_selbst=True)
         waechter()
     film_fenster.schliessen(FILM_PROFIL)           # falls das Programm beim letzten Mal abgebrochen ist
     threading.Thread(target=anfang, daemon=True).start()

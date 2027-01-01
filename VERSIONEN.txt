@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.4.1    01.01.2027
+  - Nach dem Programmstart beginnt der Empfang von selbst mit dem zuletzt gewaehlten Modul, bisher erst beim Umschalten.
+    Eine eingeschaltete automatische Aufnahme hat Vorrang. Wer den Empfang stoppt, dem bleibt er gestoppt
+
 1.4.0    01.01.2027
   - Der Reiter "Aufnahme" heisst neu "Live", auf Deutsch und Englisch
   - Die Angaben unter der APRS- und der Flugzeugkarte haben eine feste Hoehe, die Karte springt beim Auswaehlen nicht mehr.
