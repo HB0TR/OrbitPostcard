@@ -9,6 +9,9 @@ Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nim
     Bevor die Station sie gesendet hat, stehen die Rohwerte da
   - Ein Klick auf ein Paket in der Liste zeigt die Station unter der Karte, auch wenn sie keine Position sendet
   - In der Tabelle fuer Excel stehen die Werte vor dem Text des Pakets
+  - Beim Start zeigt ein Balken, wie lange es noch etwa dauert, bis SDRconnect bereit ist. Das Programm merkt sich
+    dafuer die Dauer des letzten Starts
+  - Nach "Jetzt aktualisieren" schreibt die neue Version wieder ein Protokoll
   - Anleitung im Programm und Seite auf GitHub ergaenzt
 
 1.4.3    01.01.2027

@@ -41,7 +41,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - switches to the ISS APRS frequency by itself outside SSTV events
 - calculates the mountains around your location from terrain data and shows how long the ISS is really in clear view
 - minimum pass elevation, adjustable per location
-- reception starts by itself, when the program starts and when you choose a module
+- reception starts by itself, when the program starts and when you choose a module; a bar counts down until SDRconnect is ready
 - gain automatic or by hand, shown in dB, remembered separately for each module
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - continues an enabled automatic recording after a restart

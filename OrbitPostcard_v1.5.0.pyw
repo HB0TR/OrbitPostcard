@@ -73,6 +73,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
+    "sdr_seit": None, "sdr_dauer": 25,             # Beginn des Starts von SDRconnect (ms) und wie lange er zuletzt ging (s)
     "von_selbst": False,                           # nach dem Programmstart einmal selbst empfangen
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
     "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "update": {"geprueft": False, "neu": None}, "update_auto": True, "filmen": False, "kanal": "sstv", "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
@@ -263,7 +264,7 @@ def sdr_neu_mit_websocket():
     """Schliesst SDRconnect, schaltet den WebSocket Server ein und startet es wieder."""
     global letzter_start
     try:
-        setze(sdr="startet", status="SDRconnect wird neu gestartet ...")
+        setze(sdr="startet", sdr_seit=None, status="SDRconnect wird neu gestartet ...")
         for p in sdr_prozesse() or []:
             subprocess.run(["taskkill", "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
         ende = time.monotonic() + 20
@@ -302,7 +303,7 @@ def sdr_starten():
         except Exception as e:
             print("WebSocket einschalten:", repr(e))
         letzter_start = time.monotonic()
-        setze(sdr="startet")
+        setze(sdr="startet", sdr_seit=round(time.time() * 1000))
         print("Starte SDRconnect")
         si = None
         if WIN:
@@ -448,10 +449,18 @@ def waechter():
                 s = "fehlt"
             if s in ("kein_websocket", "ohne_steuerung") and (time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40):
                 s = "startet"                      # kurz nach dem Start nimmt SDRconnect noch keine Befehle an
+            elif s == "aus" and 0 < time.monotonic() - letzter_start < 10:
+                s = "startet"                      # Windows zeigt das neue Programm noch nicht an
             elif s == "ohne_steuerung":
                 s = "bereit"                       # danach sagt der Empfang selbst, was fehlt
             if s in ("aus", "bereit"):
                 seit = time.time() if s == "aus" else 0
+            if s != "startet" and Z["sdr_seit"]:   # die Anzeige zählt beim nächsten Start diese Dauer herunter
+                dauer = time.monotonic() - letzter_start
+                if s == "bereit" and 2 < dauer < 90:
+                    setze(sdr_dauer=round(dauer))
+                    zuletzt_merken(sdr_dauer=round(dauer))
+                setze(sdr_seit=None)
             if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
                 setze(sdr=s, ws=websocket_stand() if s == "kein_websocket" else "")
             if s == "bereit" and Z["phase"] == "bereit" and time.time() - doppelt > 20:
@@ -462,7 +471,7 @@ def waechter():
                     print("Doppelte:", repr(e))
         if time.time() - fluege_zeit > 120:
             fluege_rechnen()
-        weck.wait(8 if Z["sdr"] == "bereit" else 3)
+        weck.wait({"bereit": 8, "startet": 1}.get(Z["sdr"], 3))
         weck.clear()
 
 
@@ -1401,7 +1410,7 @@ def selbst_aktualisieren():
             setze(update={**Z["update"], "laeuft": "start"})
             zurueck = aktualisieren.einsetzen(ORDNER, ablage, namen, VERSION)
             try:
-                p = subprocess.Popen([sys.executable, str(ORDNER / "OrbitPostcard.pyw")], cwd=ORDNER, stdin=subprocess.DEVNULL,
+                p = subprocess.Popen([sys.executable, str(ORDNER / "OrbitPostcard.pyw"), "--protokoll"], cwd=ORDNER, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 ende = time.monotonic() + 60       # so lange hat sie Zeit, dieses Programm zu beenden
                 while p.poll() is None and time.monotonic() < ende:
@@ -1913,9 +1922,10 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
-              update_auto=bool(zuletzt.get("update_auto", True)))
+              update_auto=bool(zuletzt.get("update_auto", True)),
+              sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     verstaerkung_laden(alt)

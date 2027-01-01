@@ -41,7 +41,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - ausserhalb der SSTV-Aktionen von selbst auf die APRS-Frequenz der ISS wechseln
 - Berge rund um den Standort aus Geländedaten berechnen und zeigen, wie lange die ISS wirklich frei steht
 - Mindesthöhe der Überflüge je Standort einstellen
-- der Empfang startet von selbst, beim Programmstart und beim Wählen eines Moduls
+- der Empfang startet von selbst, beim Programmstart und beim Wählen eines Moduls; bis SDRconnect bereit ist, zählt ein Balken die Zeit herunter
 - Verstärkung automatisch oder von Hand, Anzeige in dB, für jedes Modul getrennt gemerkt
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
