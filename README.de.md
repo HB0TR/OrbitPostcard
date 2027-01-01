@@ -16,7 +16,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.6.2. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.7.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -55,7 +55,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 ## Was du brauchst
 
 - Windows 10 oder 11
-- einen SDRplay-Empfänger und [SDRconnect](https://www.sdrplay.com/) 1.0.12 (mit anderen Versionen nicht geprüft)
+- einen SDRplay-Empfänger und [SDRconnect](https://www.sdrplay.com/) 1.0.12 (mit anderen Versionen nicht geprüft), das Programm kann es für dich installieren
 - [Python](https://www.python.org/downloads/) 3.10 oder neuer, die Startdatei kann es für dich installieren
 - Brave, Chrome oder Edge
 - eine Antenne für 2 m und 70 cm
@@ -65,9 +65,10 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 
 1. Ordner herunterladen: oben auf **Code**, dann **Download ZIP**, und entpacken.
 2. `Start_OrbitPostcard.bat` doppelklicken. Fehlt Python, fragt die Datei zuerst nach und installiert es dann mit winget, dem Paketmanager von Windows. Warnt Windows vor einer heruntergeladenen Datei, wähle «Weitere Informationen» und «Trotzdem ausführen» oder «Ausführen». Ist Python schon installiert, geht auch ein Doppelklick auf `OrbitPostcard.pyw`. Fehlende Python-Pakete werden beim ersten Start installiert, dafür braucht es Internet.
-3. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
-4. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
-5. Überflug auswählen und **Automatische Aufnahme einschalten**.
+3. Fehlt SDRconnect, steht das sofort oben im Fenster. **SDRconnect installieren** holt es mit winget von sdrplay.com, Lizenz und Installation bestätigst du selbst. Es geht auch über die Download-Seite. Liegt SDRconnect an einem ungewöhnlichen Ort, zeig dem Programm die Datei `SDRconnect.exe`.
+4. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
+5. Unter **Einstellungen** den SSTV-Zeitraum prüfen. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
+6. Überflug auswählen und **Automatische Aufnahme einschalten**.
 
 Alles Weitere steht im Programm unter **Anleitung**.
 
@@ -101,6 +102,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 | `OrbitPostcard_v….pyw` | Hauptprogramm und lokaler Webserver |
 | `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |
 | `iss_kern.py` | Bahn, Doppler, Steuerung von SDRconnect, FM-Empfänger |
+| `sdr_suche.py` | findet SDRconnect und installiert es auf Wunsch |
 | `ariss_formular.py` | füllt das Bilderformular von ARISS aus, schickt es nie ab |
 | `aktualisieren.py` | setzt nach einem Klick eine neuere Version ein |
 | `film_fenster.py` | filmt den Überflug in einem unsichtbaren Browserfenster |

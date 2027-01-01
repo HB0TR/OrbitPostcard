@@ -16,7 +16,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.6.2. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
+> **Status:** 1.7.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
@@ -55,7 +55,7 @@ Choose the module at the top of the window. It remembers your last settings.
 ## Requirements
 
 - Windows 10 or 11
-- an SDRplay receiver and [SDRconnect](https://www.sdrplay.com/) 1.0.12 (other versions untested)
+- an SDRplay receiver and [SDRconnect](https://www.sdrplay.com/) 1.0.12 (other versions untested), the program can install it for you
 - [Python](https://www.python.org/downloads/) 3.10 or newer, the start file can install it for you
 - Brave, Chrome or Edge
 - a 2 m / 70 cm antenna
@@ -65,9 +65,10 @@ Choose the module at the top of the window. It remembers your last settings.
 
 1. Click **Code**, then **Download ZIP**, and unpack it.
 2. Double-click `Start_OrbitPostcard.bat`. If Python is missing, it asks first and then installs it with winget, the package manager of Windows. Windows may warn you about a downloaded file, in that case choose “More info” and “Run anyway” or “Run”. If Python is already installed, you can also double-click `OrbitPostcard.pyw`. Missing Python packages are installed on first start, which needs an internet connection.
-3. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
-4. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
-5. Pick a pass and click **Enable automatic recording**.
+3. If SDRconnect is missing, the top of the window says so right away. **Install SDRconnect** fetches it from sdrplay.com with winget, you confirm the licence and the installation yourself. The download page works too. If SDRconnect is in an unusual place, show the program the file `SDRconnect.exe`.
+4. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
+5. Check the SSTV period there too. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
+6. Pick a pass and click **Enable automatic recording**.
 
 ## Frequencies
 
@@ -99,6 +100,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `OrbitPostcard_v….pyw` | main program and local web server |
 | `pakete.py` | installs missing Python packages on first start |
 | `iss_kern.py` | orbit, Doppler, SDRconnect control, FM receiver |
+| `sdr_suche.py` | finds SDRconnect and installs it if you want |
 | `ariss_formular.py` | fills in the ARISS image form, never sends it |
 | `aktualisieren.py` | installs a newer version after a click |
 | `film_fenster.py` | films the pass in an invisible browser window |

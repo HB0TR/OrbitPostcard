@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.7.0    01.01.2027
+  - Fehlt SDRconnect, steht das beim Start sofort oben im Fenster, mit Knopf zum Installieren (winget, Paketmanager
+    von Windows, geladen wird von sdrplay.com) oder zur Download-Seite. Danach startet SDRconnect von selbst
+  - SDRconnect wird auch an einem anderen Ort gefunden, oder man waehlt die Datei SDRconnect.exe selbst aus
+  - Unten im Fenster steht klein der Autor, mit Link auf seine Seite bei qrz.com
+
 1.6.2    01.01.2027
   - iGate: Die Zeile nennt neu, wie viele Pakete schon aus dem Internet kamen und darum nicht weitergegeben werden
 

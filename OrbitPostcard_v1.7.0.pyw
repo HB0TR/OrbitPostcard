@@ -43,19 +43,19 @@ import adsblol
 import aktualisieren
 import flugdaten
 import modul_adsb
+import sdr_suche
 import numpy as np
 import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.6.2"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.7.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
 FILM_LISTE = ORDNER / "filme_fertig.json"
 WIN = sys.platform == "win32"
 STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-SDRCONNECT = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "SDRplay" / "SDRconnect" / "SDRconnect.exe"]
 SDR_CONFIG = Path(os.environ.get("APPDATA") or ORDNER) / "SDRplay" / "SDRconnect" / "config.json"
 BILDER = ORDNER / "Bilder"
 EINGEREICHT = BILDER / "eingereicht.json"    # Bilddatei: Zeitpunkt in ms, liegt bei den Bildern
@@ -294,7 +294,7 @@ def sdr_starten():
         if time.monotonic() - letzter_start < 30 or port_offen() or sdr_laeuft():
             sdr_minimieren()
             return
-        exe = next((p for p in SDRCONNECT if p.exists()), None)
+        exe = sdr_suche.finden()
         if exe is None:
             setze(sdr="fehlt")
             raise kern.Abbruch("SDRconnect wurde nicht gefunden.")
@@ -324,7 +324,10 @@ def sdr_sichern(dauer=40, takt=2):
             gut += 1
         else:
             gut = 0
-            sdr_starten()                          # tut nichts, solange noch eines läuft
+            try:
+                sdr_starten()                      # tut nichts, solange noch eines läuft
+            except kern.Abbruch:                   # nicht installiert, der Hinweis steht schon im Fenster
+                return
         time.sleep(takt)
     weck.set()
 
@@ -458,15 +461,46 @@ def schluss_waechter():
             os._exit(0)
 
 
+def sdr_installiert(code):
+    """Nach winget. Den Start übernimmt der Wächter."""
+    if code and not sdr_suche.finden():
+        setze(warnung="SDRconnect wurde nicht installiert. Du kannst es nochmals versuchen oder die Download-Seite nehmen.")
+    weck.set()
+
+
+def sdr_ort_lernen():
+    """Läuft SDRconnect von einem unbekannten Ort, merkt sich das Programm diesen für den nächsten Start."""
+    if WIN and not sdr_suche.finden():
+        for pid in sdr_prozesse() or []:
+            if p := sdr_suche.vom_prozess(pid):
+                print("SDRconnect liegt an einem anderen Ort, gemerkt.")
+                sdr_suche.merken(p)
+                return
+
+
 def waechter():
     seit = time.time()
-    doppelt = 0.0
+    doppelt, gelernt = 0.0, False
     while True:
         if Z["phase"] in ("bereit", "wartet") and not neustart.is_set():
             frisch = time.time() - seit < 40 or 0 < time.monotonic() - letzter_start < 40
             s = sdr_pruefen(wecken=frisch and Z["von_selbst"] and Z["phase"] == "bereit")
-            if s == "aus" and WIN and not any(p.exists() for p in SDRCONNECT):
+            if s == "aus" and not sdr_suche.finden():
                 s = "fehlt"
+            elif s == "aus" and Z["sdr"] == "fehlt":         # gerade installiert: von selbst starten
+                if sdr_suche.bereit_zum_start():
+                    threading.Thread(target=sdr_sichern, daemon=True).start()
+                    time.sleep(1)
+                    s = "startet"
+                    seit = time.time()
+                else:
+                    s = "fehlt"
+            elif s != "aus" and not gelernt:
+                gelernt = True
+                try:
+                    sdr_ort_lernen()
+                except Exception as e:
+                    print("Ort von SDRconnect:", repr(e))
             if s in ("kein_websocket", "ohne_steuerung") and frisch:
                 s = "startet"                      # kurz nach dem Start nimmt SDRconnect noch keine Befehle an
             elif s == "aus" and 0 < time.monotonic() - letzter_start < 10:
@@ -1260,7 +1294,7 @@ def desktop_symbol():
     q = lambda t: "'" + str(t).replace("'", "''") + "'"
     pyw = Path(sys.executable).with_name("pythonw.exe")
     starter = chr(34) + str(ORDNER / "OrbitPostcard.pyw") + chr(34)
-    bild = next((p for p in SDRCONNECT if p.exists()), pyw)
+    bild = sdr_suche.finden() or pyw
     skript = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
               "[IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'OrbitPostcard.lnk'));"
               f"$s.TargetPath={q(pyw)};$s.Arguments={q(starter)};"
@@ -1279,6 +1313,7 @@ def stand():
         z["verlauf"] = list(verlauf)[-360:]
         z["fluege"] = [{"auf": ms(a), "hoch": ms(h[0]), "max": round(float(h[1])), "ab": ms(b), "modus": modus(ms(h[0])),
                         "frei": (sichten.get(ms(a)) or [None])[0]} for a, h, b in fluege]
+    z["sdr_inst"] = "laeuft" if sdr_suche.laeuft.is_set() else "da" if z["sdr"] == "fehlt" and sdr_suche.finden() else "winget" if sdr_suche.winget() else ""
     z["jetzt"], z["locator"] = round(time.time() * 1000), kern.LOCATOR
     z["home"], z["genau"], z["mindest"] = kern.PUNKT, kern.GENAU, kern.mindesthoehe()
     z["boden"] = kern.HORIZONT and round(kern.HORIZONT["boden"])
@@ -1667,6 +1702,24 @@ def befehl(name, d):
         fluege_rechnen()
     elif name == "sdrconnect":
         sdr_starten()
+    elif name == "sdr_installieren":
+        if Z["sdr"] != "fehlt" or sdr_suche.finden():
+            raise kern.Abbruch("SDRconnect ist schon installiert.")
+        setze(warnung=None)
+        if not sdr_suche.installieren(sdr_installiert) and not sdr_suche.laeuft.is_set():
+            raise kern.Abbruch("winget fehlt auf diesem Computer. Nimm bitte die Download-Seite.")
+    elif name == "sdr_waehlen":
+        if Z["phase"] not in ("bereit", "wartet"):
+            raise kern.Abbruch("Das geht gerade nicht, es läuft noch etwas.")
+        try:
+            wahl = sdr_suche.auswaehlen()
+        except OSError as e:
+            print("Auswahlfenster:", e)
+            raise kern.Abbruch("Das Auswahlfenster konnte nicht geöffnet werden.")
+        if wahl:
+            if not sdr_suche.merken(wahl):
+                raise kern.Abbruch("Das ist nicht SDRconnect.exe.")
+            weck.set()
     elif name == "geoeffnet":                      # Programm nochmals gestartet, es lief aber schon
         if Z["phase"] in ("bereit", "wartet"):
             threading.Thread(target=sdr_sichern, daemon=True).start()
