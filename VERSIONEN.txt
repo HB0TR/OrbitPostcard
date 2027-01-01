@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.3.0    01.01.2027
+  - APRS-iGate, nur Empfang: gibt empfangene APRS-Pakete an das Netz APRS-IS weiter, aus dem auch aprs.fi seine Daten
+    holt. Am Anfang aus. Rufzeichen und Passcode traegst du unter Einstellungen bei "Schalter" ein, beides bleibt auf
+    dem Computer. Pakete mit NOGATE oder RFONLY und Pakete aus dem Internet werden nicht weitergegeben, der eigene
+    Standort wird nicht gesendet
+
 1.2.0    01.01.2027
   - Beim Waehlen von SSTV, APRS oder ADS-B startet der Empfang von selbst. Eine Aufnahme hat immer Vorrang
   - Ein Knopf "Empfang starten" oder "Empfang stoppen" statt "Empfang testen", in allen Modulen gleich

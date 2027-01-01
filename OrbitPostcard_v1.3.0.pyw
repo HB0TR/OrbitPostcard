@@ -36,6 +36,7 @@ import ariss_formular
 import film_fenster
 import film_index
 import gelaende
+import igate
 import iss_kern as kern
 import adsblol
 import aktualisieren
@@ -46,7 +47,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.2.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.3.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -535,6 +536,7 @@ class AprsFaden:
         self.wege = [(kern.FmEmpfang(b), aprs_dekoder.Aprs(50_000)) for b in (4500, 6500)]
         self.stuecke, self.aus, self.nr, self.gesehen = deque(), False, 0, {}
         self.wav, self.wav_n = None, 0
+        igate.empfang(True)
         setze(aprs=list(self.liste))
         threading.Thread(target=self.lauf, daemon=True).start()
 
@@ -543,10 +545,11 @@ class AprsFaden:
 
     def neu(self, p):
         """Zeigt ein Paket an und schreibt es auf. Beide Wege finden oft dasselbe."""
-        k, t = (p["von"], p["an"], p["weg"], p["roh"]), time.monotonic()
+        k, t, rahmen = (p["von"], p["an"], p["weg"], p["roh"]), time.monotonic(), p.pop("rahmen")
         if t - self.gesehen.get(k, -9) < 3:
             return
         self.gesehen[k] = t
+        igate.paket(rahmen)
         self.nr += 1
         aprs_zaehler[self.name] += 1
         jetzt = dt.datetime.now()
@@ -586,6 +589,7 @@ class AprsFaden:
             except Exception:
                 traceback.print_exc()
             if ende:
+                igate.empfang(False)
                 if self.wav:
                     self.wav.close()
                 return
@@ -1190,7 +1194,7 @@ def stand():
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
     z["adsb_auto"] = modul_adsb.auto
-    z["senden"] = adsblol.stand()
+    z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs")}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     if not sstv:
@@ -1453,6 +1457,8 @@ def befehl(name, d):
         starten("empfang", mhz)
     elif name == "senden":
         adsblol.schalten(bool(d.get("an")), bool(d.get("ja")))
+    elif name == "igate":
+        igate.vergessen() if d.get("vergessen") else igate.einstellen(bool(d.get("an")), d.get("ruf"), d.get("passcode"))
     elif name == "zuletzt":
         erlaubt = {"modul": ("sstv", "aprs", "adsb"), "sicht": ("nah", "alle"), "aprs": ("iss", "144")}
         zuletzt_merken(**{k: str(v)[:12] for k, v in d.items() if v in erlaubt.get(k, ()) or k == "tf"})
@@ -1825,6 +1831,7 @@ def main():
         laut = 50
     kern.auftraege.extend((k, v) for k, v in kern.wunsch.items() if k.startswith("audio_"))
     adsblol.laden()
+    igate.laden(VERSION)
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
         zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl") if k in alt})

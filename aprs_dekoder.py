@@ -129,7 +129,8 @@ def paket(roh):
     if len(roh) > i + 1 and roh[i] & 0xEF == 3:
         text = roh[i + 2:]
     lesbar = "".join(chr(c) if 32 <= c < 127 else "·" for c in text.rstrip(b"\r\n"))
-    p = {"kopf": adr[1][0] + ">" + adr[0][0], "von": adr[1][0], "an": adr[0][0], "weg": ",".join(a[0] + ("*" if a[2] else "") for a in adr[2:]), "roh": lesbar}
+    p = {"kopf": adr[1][0] + ">" + adr[0][0], "von": adr[1][0], "an": adr[0][0], "weg": ",".join(a[0] + ("*" if a[2] else "") for a in adr[2:]), "roh": lesbar,
+         "rahmen": roh}
     try:
         s, ziel = text.decode("latin-1").rstrip("\r\n"), adr[0][0]
         m = re.match(r"\}([A-Z0-9]{2,6}(?:-\w{1,2})?)>([A-Z0-9-]+)[^:]*:(.*)", s, re.S)
