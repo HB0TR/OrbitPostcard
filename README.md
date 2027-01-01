@@ -16,7 +16,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.4.3. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
+> **Status:** 1.5.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
@@ -36,6 +36,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - automatic recording of audio and raw IQ, with Doppler correction
 - live Robot 36 SSTV decoding, followed by a thorough second pass over two independent signal paths
 - APRS decoding (1200 baud) with map, text and CSV export
+- shows weather data and telemetry from APRS stations in readable form, in metric units
 - optional receive-only APRS iGate that forwards packets to APRS-IS
 - switches to the ISS APRS frequency by itself outside SSTV events
 - calculates the mountains around your location from terrain data and shows how long the ISS is really in clear view
@@ -102,6 +103,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `film_fenster.py` | films the pass in an invisible browser window |
 | `sstv_dekoder.py` | Robot 36 decoder |
 | `aprs_dekoder.py` | APRS decoder |
+| `aprs_werte.py` | weather data and telemetry from APRS packets |
 | `modul_adsb.py` | ADS-B module: reception, gain control, aircraft list |
 | `adsb_dekoder.py` | ADS-B decoder (Mode S, 1090 MHz) |
 | `adsblol.py` | sends aircraft messages to adsb.lol, if enabled |

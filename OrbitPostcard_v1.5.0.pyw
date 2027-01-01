@@ -32,6 +32,7 @@ import pakete
 
 pakete.sichern()                                   # vor allem, was numpy braucht
 import aprs_dekoder
+import aprs_werte
 import ariss_formular
 import film_fenster
 import film_index
@@ -47,7 +48,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.4.3"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.5.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -528,6 +529,7 @@ class LiveFaden:
 # Pakete der ISS und der Stationen am Boden bleiben getrennt, in der Anzeige und in den Dateien
 aprs_listen = {n: deque(maxlen=200) for n in ("APRS-ISS", "APRS-144.800")}
 aprs_zaehler = dict.fromkeys(aprs_listen, 0)
+beschreibungen = aprs_werte.Beschreibungen(kern.DATEN / "telemetrie.json")
 
 
 class AprsFaden:
@@ -557,6 +559,15 @@ class AprsFaden:
         self.nr += 1
         aprs_zaehler[self.name] += 1
         jetzt = dt.datetime.now()
+        name = p["art"][7:] if p.get("art", "").startswith("Objekt ") else p["von"]
+        if "beschreibt" in p:                      # Namen und Einheiten: schon gezeigte Berichte nachrechnen
+            station, text = p.pop("beschreibt")
+            beschreibungen.merken(station, text)
+            for q in self.liste:
+                if q.get("station") == station:
+                    q["telemetrie"] = beschreibungen.rechnen(station, q["bericht"])
+        if "bericht" in p:
+            p["station"], p["telemetrie"] = name, beschreibungen.rechnen(name, p["bericht"])
         if "breite" in p:
             p["km"], p["az"] = entfernung(p["breite"], p["laenge"])
         p["nr"], p["zeit"] = aprs_zaehler[self.name], jetzt.strftime("%H:%M:%S")
@@ -566,7 +577,8 @@ class AprsFaden:
             f.write(f"{p['zeit']}  {p['kopf']}{',' + p['weg'] if p['weg'] else ''}:{p['roh']}\n")
         tabelle = kern.AUFNAHMEN / f"{self.name}_{jetzt:%Y-%m-%d}.csv"      # für Excel: Strichpunkt, UTF-8 mit Kennung
         zeile = [p["zeit"], p["von"], p["an"], (p["ueber"] + "," if "ueber" in p else "") + p["weg"], p.get("art", ""), p.get("km", ""), p.get("az", ""),
-                 *(f"{p[k]:.5f}".replace(".", ",") if k in p else "" for k in ("breite", "laenge")), p["text"]]
+                 *(f"{p[k]:.5f}".replace(".", ",") if k in p else "" for k in ("breite", "laenge")),
+                 " | ".join(t for t in (aprs_werte.kurz(p), p["text"]) if t)]
         zeile = ["'" + z if isinstance(z, str) and re.match(r"[=+@]|-\D", z) else z for z in zeile]     # nie als Formel öffnen
         neu = not tabelle.exists()
         with open(tabelle, "a", encoding="utf-8-sig" if neu else "utf-8", newline="") as f:

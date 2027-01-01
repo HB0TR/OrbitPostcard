@@ -3,6 +3,8 @@ import re
 
 import numpy as np
 
+import aprs_werte
+
 BAUD = 1200
 TEIL = 4                       # Bitentscheidung mit einem Viertel der Abtastrate, also 10 Werte pro Bit
 VERSTAERKUNG = (0.5, 1.0, 2.0)  # gleicht unterschiedlich laute Töne 1200/2200 Hz aus
@@ -149,14 +151,17 @@ def _grad(s, stellen):
 
 
 def _ort(s):
-    """Position am Anfang von s: (Breite, Länge, Rest) oder None."""
+    """Position am Anfang von s: (Breite, Länge, Rest, Symbol) oder None."""
     m = re.match(r"(\d{4}\.[\d ]{2})([NS])(.)(\d{5}\.[\d ]{2})([EW])(.)", s)
     if m:
-        return (_grad(m[1], 2) * (1 if m[2] == "N" else -1), _grad(m[4], 3) * (1 if m[5] == "E" else -1), s[19:])
+        return (_grad(m[1], 2) * (1 if m[2] == "N" else -1), _grad(m[4], 3) * (1 if m[5] == "E" else -1), s[19:], m[6])
     if len(s) >= 13 and re.match(r"[/\\A-Za-j][!-|]{8}", s):
         z = [ord(c) - 33 for c in s[1:9]]
         zahl = [((a * 91 + b) * 91 + c) * 91 + d for a, b, c, d in (z[:4], z[4:])]
-        return 90 - zahl[0] / 380926, -180 + zahl[1] / 190463, s[13:]
+        wind = ""
+        if s[9] == "_" and "!" <= s[10] <= "z":    # Wetterstation: Richtung und Wind stecken in zwei Zeichen, in Knoten
+            wind = f"{(ord(s[10]) - 33) * 4 or 360:03d}/{round((1.08 ** (ord(s[11]) - 33) - 1) * 1.15078):03d}"
+        return 90 - zahl[0] / 380926, -180 + zahl[1] / 190463, wind + s[13:], s[9]
     return None
 
 
@@ -174,6 +179,22 @@ def _mic_e(s, ziel):
     return breite, laenge, s[9:]
 
 
+def _werte(o, art, sauber):
+    """Position mit Wetterdaten (Symbol «_») oder Telemetrie im Kommentar."""
+    d, rest = {"art": art, "breite": o[0], "laenge": o[1]}, o[2]
+    if o[3] == "_":
+        w, rest = aprs_werte.wetter(rest)
+        if w:
+            d["wetter"] = w
+            if art == "Position":
+                d["art"] = "Wetter"
+            rest = re.sub(r"^/(?!A=)", "", rest)
+    b, rest = aprs_werte.aus_text(rest)
+    if b:
+        d["bericht"] = b
+    return {**d, "text": sauber(rest)}
+
+
 def inhalt(s, ziel):
     if not s:
         return {"art": "leer", "text": ""}
@@ -181,7 +202,7 @@ def inhalt(s, ziel):
     sauber = lambda t: "".join(c if 32 <= ord(c) < 127 or ord(c) > 160 else " " for c in t).strip()
     if a in "`'" and len(s) >= 9:
         b, l, rest = _mic_e(s, ziel)
-        return {"art": "Position", "breite": b, "laenge": l, "text": sauber(re.sub(r"^[>\]`']?(.{3}\})?", "", rest))}
+        return _werte((b, l, re.sub(r"^[>\]`']?(.{3}\})?", "", rest), ""), "Position", sauber)
     if a in "!=":
         o = _ort(s[1:])
     elif a in "/@":
@@ -189,17 +210,21 @@ def inhalt(s, ziel):
     elif a == ";":
         o = _ort(s[18:])
         if o:
-            return {"art": "Objekt " + s[1:10].strip(), "breite": o[0], "laenge": o[1], "text": sauber(o[2])}
+            return _werte(o, "Objekt " + s[1:10].strip(), sauber)
     elif a == ">":
         return {"art": "Status", "text": sauber(s[1:])}
     elif a == ":" and len(s) > 10 and s[10] == ":":
         if re.match(r"(PARM|UNIT|EQNS|BITS)\.", s[11:]):
-            return {"art": "Telemetrie-Beschreibung", "text": sauber(s[11:])}
+            return {"art": "Telemetrie-Beschreibung", "text": sauber(s[11:]), "beschreibt": [s[1:10].strip(), s[11:]]}
         return {"art": "Nachricht an " + s[1:10].strip(), "text": sauber(s[11:])}
     elif a == "T":
-        return {"art": "Telemetrie", "text": sauber(s)}
+        b = aprs_werte.bericht(s)
+        return {"art": "Telemetrie", "text": sauber(s), **({"bericht": b} if b else {})}
+    elif a == "_" and re.match(r"\d{8}", s[1:]):
+        w, rest = aprs_werte.wetter(s[9:])
+        return {"art": "Wetter" if w else "Daten", "text": sauber(rest if w else s), **({"wetter": w} if w else {})}
     else:
         o = None
     if a in "!=/@" and o:
-        return {"art": "Position", "breite": o[0], "laenge": o[1], "text": sauber(o[2])}
+        return _werte(o, "Position", sauber)
     return {"art": "Daten", "text": sauber(s)}

@@ -3,6 +3,14 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.5.0    01.01.2027
+  - APRS: Wetterdaten lesbar, mit Temperatur, Feuchte, Luftdruck, Wind, Boeen, Regen und Sonne in metrischen Einheiten
+  - APRS: Telemetrie lesbar, mit den Namen, Einheiten und Umrechnungen der Station. Das Programm merkt sie sich.
+    Bevor die Station sie gesendet hat, stehen die Rohwerte da
+  - Ein Klick auf ein Paket in der Liste zeigt die Station unter der Karte, auch wenn sie keine Position sendet
+  - In der Tabelle fuer Excel stehen die Werte vor dem Text des Pakets
+  - Anleitung im Programm und Seite auf GitHub ergaenzt
+
 1.4.3    01.01.2027
   - Anleitung im Programm und Seite auf GitHub ergaenzt: Start ohne Internet, Anmeldetest und Zustand des iGates,
     Zeit der letzten Update-Abfrage, Empfang von selbst, Verstaerkung in dB. Neue Bilder vom Programmfenster
