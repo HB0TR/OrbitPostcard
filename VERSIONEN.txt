@@ -3,6 +3,13 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.1.1    01.01.2027
+  - Einstellungen: alle Kaestchen gleich gross, alles passt ohne Scrollen auf eine Seite
+  - "Symbol auf Desktop anlegen" zeigt direkt darunter, dass es geklappt hat
+  - "Ueberflug mitfilmen" laeuft unsichtbar im Hintergrund, ohne Rueckfrage und ohne grauen Balken im Fenster.
+    Gefilmt wird immer die Seite "Aufnahme", auch wenn man im Fenster etwas anderes ansieht
+  - Quellenangabe der Gelaendedaten steht neu in der Anleitung
+
 1.1.0    01.01.2027
   - "ARISS-Formular ausfuellen": Das Programm oeffnet das Formular in einem eigenen Browserfenster und traegt
     Angaben, Datum, Uhrzeit, Kommentar und Bild ein. Abgeschickt wird nichts, das macht man selbst mit "Upload!"

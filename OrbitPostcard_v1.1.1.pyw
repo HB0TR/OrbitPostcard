@@ -22,7 +22,7 @@ import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 ORDNER = Path(__file__).resolve().parent
 if sys.stdout is None or "--protokoll" in sys.argv:
@@ -33,6 +33,7 @@ import pakete
 pakete.sichern()                                   # vor allem, was numpy braucht
 import aprs_dekoder
 import ariss_formular
+import film_fenster
 import film_index
 import gelaende
 import iss_kern as kern
@@ -44,7 +45,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.1.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.1.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -70,7 +71,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
-    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
+    "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "film": None, "filmname": "", "film_alt": False, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
@@ -425,6 +426,7 @@ def schluss_waechter():
                 stopp.clear()
                 continue
             print("Fenster geschlossen, beende SDRconnect und das Programm.")
+            film_fenster.schliessen(FILM_PROFIL)
             if WIN:
                 for p in sdr_prozesse() or []:      # normal schliessen, wie mit dem X
                     subprocess.run(["taskkill", "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
@@ -1268,6 +1270,70 @@ def filme_ordnen(nur=None):
                 print("Film:", f.name, repr(e))
 
 
+FILM_PROFIL = kern.DATEN / "film_browser"
+
+
+def film_setzen(**neu):
+    with sperre:
+        if Z["film"]:
+            Z["film"] = {**Z["film"], **neu}
+
+
+def mitfilmen(d):
+    """Startet den unsichtbaren Browser, der die Seite «Aufnahme» filmt."""
+    exe = browser()
+    if exe is None:
+        setze(film_alt=True)                       # das Fenster filmt sich selbst, mit Rückfrage
+        raise kern.Abbruch("Dafür braucht es Brave, Edge oder Chrome.")
+    with sperre:
+        if Z["film"]:
+            return
+        Z["film"] = meiner = {"bereit": False, "ende": False, "name": "", "nr": time.time()}
+    frage = urlencode({k: str(d.get(k) or "")[:200] for k in ("sprache", "ls_an", "ls_url")})
+
+    def lauf():
+        fehler = False
+        try:
+            p = film_fenster.oeffnen(exe, FILM_PROFIL, f"http://127.0.0.1:{PORT}/?film=1&{frage}")
+            start = time.monotonic()
+            ende = None
+            while True:
+                time.sleep(0.3)
+                f = Z["film"]
+                if not f or f["nr"] != meiner["nr"] or f.get("zu"):
+                    break
+                if p.poll() is not None or f.get("fehler") or not f["bereit"] and time.monotonic() - start > 30:
+                    fehler = not f["ende"]
+                    break
+                if f["ende"]:
+                    ende = ende or time.monotonic()
+                    if time.monotonic() - ende > 15:
+                        break
+        except Exception as e:
+            print("Mitfilmen:", repr(e))
+            fehler = True
+        film_fenster.schliessen(FILM_PROFIL)
+        if fehler:
+            print("Mitfilmen: Der unsichtbare Browser ist ausgefallen.")
+            setze(film=None, film_alt=True,
+                  warnung="Das Mitfilmen ist ausgefallen. Mit «Überflug mitfilmen» geht es nochmals, dann mit Rückfrage des Browsers.")
+        else:
+            setze(film=None)
+    threading.Thread(target=lauf, daemon=True).start()
+
+
+def film_stand(d):
+    """Meldungen der unsichtbaren Seite."""
+    if "innen" in d:
+        try:
+            film_fenster.groesse_setzen(FILM_PROFIL, [int(x) for x in d["innen"]])
+        except Exception as e:                     # dann bleibt die Grösse, wie sie ist
+            print("Mitfilmen, Grösse:", repr(e))
+    if d.get("name"):
+        setze(filmname=str(d["name"])[:60])
+    film_setzen(**{k: d[k] for k in ("bereit", "name", "zu", "fehler") if k in d})
+
+
 def befehl(name, d):
     global testdauer
     if name == "aufnahme":
@@ -1326,6 +1392,13 @@ def befehl(name, d):
         if "an" in d:
             r.an = bool(d["an"])
         SPERRE_DATEI.write_text(json.dumps({"an": r.an}), encoding="utf-8")
+    elif name == "mitfilmen":
+        if d.get("an"):
+            mitfilmen(d)
+        else:
+            film_setzen(ende=True)
+    elif name == "filmstand":
+        film_stand(d)
     elif name == "filmfertig":
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
     elif name == "lna":
@@ -1400,7 +1473,7 @@ def befehl(name, d):
     elif name == "beenden":
         if Z["phase"] != "bereit":
             raise kern.Abbruch("Es läuft noch eine Aufnahme. Bitte zuerst stoppen.")
-        threading.Timer(0.5, lambda: os._exit(0)).start()
+        threading.Timer(0.5, lambda: (film_fenster.schliessen(FILM_PROFIL), os._exit(0))).start()
     elif name == "symbol":
         desktop_symbol()
     elif name == "angaben":
@@ -1679,6 +1752,7 @@ def main():
     threading.Thread(target=anfang, daemon=True).start()
     threading.Thread(target=schluss_waechter, daemon=True).start()
     threading.Thread(target=filme_ordnen, daemon=True).start()
+    film_fenster.schliessen(FILM_PROFIL)           # falls das Programm beim letzten Mal abgebrochen ist
     fenster_oeffnen()
     print(f"OrbitPostcard {VERSION} läuft auf Port", PORT)
     server.serve_forever()
