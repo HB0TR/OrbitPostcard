@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.1.2    01.01.2027
+  - Einstellungen: neues Kaestchen "Schalter" mit Schiebeschaltern fuer automatische Aufnahme, Mitfilmen, Piepton,
+    NASA-Livestream, Rauschsperre und das Senden an adsb.lol
+  - "Ueberflug mitfilmen" bleibt eingeschaltet, auch nach einem Neustart. Der unsichtbare Browser laeuft nur noch
+    kurz vor und waehrend einer Aufnahme
+
 1.1.1    01.01.2027
   - Einstellungen: alle Kaestchen gleich gross, alles passt ohne Scrollen auf eine Seite
   - "Symbol auf Desktop anlegen" zeigt direkt darunter, dass es geklappt hat
