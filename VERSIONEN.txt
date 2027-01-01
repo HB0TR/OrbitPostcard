@@ -3,6 +3,11 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.1.0    01.01.2027
+  - "ARISS-Formular ausfuellen": Das Programm oeffnet das Formular in einem eigenen Browserfenster und traegt
+    Angaben, Datum, Uhrzeit, Kommentar und Bild ein. Abgeschickt wird nichts, das macht man selbst mit "Upload!"
+  - Aeltere Bilder: Das Programm erinnert daran, Datum und Kampagne selbst zu pruefen
+
 1.0.0    01.01.2027
   - Erste echte Bilder von der ISS empfangen: Ueberflug vom 1.1.2027, zwei vollstaendige Bilder
   - Live-Bild: Der Bildanfang wird erst uebernommen, wenn die Startkennung ganz da ist. Vorher war etwa jedes

@@ -16,7 +16,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.0.0, die erste Version mit Bildern direkt von der ISS (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.1.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -42,7 +42,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - Wasserfall, Pegelanzeige, Antennenumschaltung, Rauschsperre für den Lautsprecher (Taste SQL)
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen
 - das Programmfenster während des Überflugs mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)
-- bereitet die Angaben für das ARISS-Diplom vor, einmal in den Einstellungen hinterlegt, und merkt sich, welche Bilder du eingereicht hast
+- füllt das Bilderformular von ARISS in einem eigenen Browserfenster aus, mit den Angaben aus den Einstellungen. Du prüfst es und schickst es selbst ab. Das Programm merkt sich, welche Bilder du eingereicht hast
 - Oberfläche auf Deutsch und Englisch, oben rechts umschaltbar
 
 ## Was du brauchst
@@ -93,6 +93,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 | `OrbitPostcard_v….pyw` | Hauptprogramm und lokaler Webserver |
 | `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |
 | `iss_kern.py` | Bahn, Doppler, Steuerung von SDRconnect, FM-Empfänger |
+| `ariss_formular.py` | füllt das Bilderformular von ARISS aus, schickt es nie ab |
 | `sstv_dekoder.py` | Robot-36-Dekoder |
 | `aprs_dekoder.py` | APRS-Dekoder |
 | `modul_adsb.py` | Modul ADS-B: Empfang, Verstärkung, Flugzeugliste |

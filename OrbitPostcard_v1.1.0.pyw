@@ -32,6 +32,7 @@ import pakete
 
 pakete.sichern()                                   # vor allem, was numpy braucht
 import aprs_dekoder
+import ariss_formular
 import film_index
 import gelaende
 import iss_kern as kern
@@ -43,7 +44,7 @@ import sstv_dekoder as dek
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.0.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.1.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -1016,6 +1017,41 @@ def eingereicht():
         return {}
 
 
+formular_sperre = threading.Lock()
+FORMULAR_NAMEN = {"name": "Name", "callsign": "Rufzeichen", "email": "E-Mail", "continent": "Region", "location": "Locator",
+                  "comments": "Kommentar", "file": "Bilddatei", "theyear": "Datum und Zeit", "themonth": "Datum und Zeit",
+                  "theday": "Datum und Zeit", "thehour": "Datum und Zeit", "theminute": "Datum und Zeit"}
+
+
+def formular_ausfuellen(datei, kommentar):
+    """Füllt das ARISS-Formular in einem eigenen Browserfenster aus. Abschicken muss es der Mensch."""
+    bild = sicher(BILDER, datei)
+    exe = browser()
+    if exe is None:
+        raise kern.Abbruch("Dafür braucht es Brave, Edge oder Chrome.")
+    try:
+        info = json.loads(bild.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
+    ms_ = info.get("zeit_ms")
+    zeit = dt.datetime.fromtimestamp(ms_ / 1000, dt.timezone.utc) if ms_ else None
+    w = ariss_formular.werte(angaben(), zeit, str(info.get("locator") or kern.feld())[:6], kommentar[:1000])
+    if not formular_sperre.acquire(blocking=False):
+        raise kern.Abbruch("Das Formular wird gerade ausgefüllt.")
+    try:
+        fehlt, kampagne = ariss_formular.ausfuellen(exe, kern.DATEN / "ariss_browser", w, bild)
+    except ariss_formular.Fehler as e:
+        raise kern.Abbruch(str(e))
+    except Exception as e:
+        print("ARISS-Formular:", repr(e))
+        raise kern.Abbruch("Das Formular liess sich nicht ausfüllen. Bitte kopiere die Angaben von Hand.")
+    finally:
+        formular_sperre.release()
+    fehlt += [f for f in ("name", "callsign", "email") if not w[f]]
+    return {"fehlt": list(dict.fromkeys(FORMULAR_NAMEN[f] for f in fehlt)), "kampagne": kampagne,
+            "alt": not zeit or time.time() - ms_ / 1000 > 10 * 86400}
+
+
 def eingereicht_setzen(datei, ja):
     with sperre:
         e = eingereicht()
@@ -1490,7 +1526,10 @@ class Seite(BaseHTTPRequestHandler):
                 ziel.write_bytes(roh)
                 befehl("dekodieren", {"datei": ziel.name})
             else:
-                befehl(u.path.removeprefix("/api/"), json.loads(roh or b"{}"))
+                name, d = u.path.removeprefix("/api/"), json.loads(roh or b"{}")
+                if name == "formular":
+                    return self.antwort({"ok": True, **formular_ausfuellen(str(d["datei"]), str(d.get("kommentar", "")))})
+                befehl(name, d)
             self.antwort({"ok": True})
         except Exception as e:
             if not isinstance(e, kern.Abbruch):
@@ -1522,6 +1561,18 @@ def offenes_fenster_zeigen():
     return True
 
 
+def browser():
+    """Brave, Edge oder Chrome, None wenn keiner installiert ist."""
+    if os.environ.get("ISS_BROWSER"):              # anderer Browser auf Chromium-Basis
+        return Path(os.environ["ISS_BROWSER"])
+    if not WIN:
+        return None
+    pf = [os.environ.get(k, "") for k in ("ProgramFiles", "LOCALAPPDATA", "ProgramFiles(x86)")]
+    return next((exe for teil in (r"BraveSoftware\Brave-Browser\Application\brave.exe", r"Microsoft\Edge\Application\msedge.exe",
+                                  r"Google\Chrome\Application\chrome.exe")
+                 for p in pf if p and (exe := Path(p) / teil).exists()), None)
+
+
 def fenster_oeffnen():
     adresse = f"http://127.0.0.1:{PORT}/"
     if os.environ.get("ISS_OHNE_FENSTER"):
@@ -1531,15 +1582,10 @@ def fenster_oeffnen():
             return
     except Exception as e:
         print("Fenster:", repr(e))
-    if WIN:
-        pf = [os.environ.get(k, "") for k in ("ProgramFiles", "LOCALAPPDATA", "ProgramFiles(x86)")]
-        for teil in (r"BraveSoftware\Brave-Browser\Application\brave.exe", r"Microsoft\Edge\Application\msedge.exe",
-                     r"Google\Chrome\Application\chrome.exe"):
-            for p in pf:
-                if p and (exe := Path(p) / teil).exists():
-                    subprocess.Popen([str(exe), f"--app={adresse}", "--start-maximized"])
-                    fenster_stellen(r"OrbitPostcard$", 3, 1)      # Taskleiste bleibt sichtbar
-                    return
+    if exe := browser():
+        subprocess.Popen([str(exe), f"--app={adresse}", "--start-maximized"])
+        fenster_stellen(r"OrbitPostcard$", 3, 1)      # Taskleiste bleibt sichtbar
+        return
     webbrowser.open(adresse)
 
 

@@ -126,7 +126,7 @@ dialog{background:var(--flaeche);color:var(--text);border:1px solid var(--rand);
  <li>Schliesst du das Fenster, beendet sich auch SDRconnect. Eine eingeschaltete Aufnahme läuft vorher noch zu Ende.</li>
  <li>Eine SSTV-Aufnahme endet von selbst und wird nochmals gründlich dekodiert. Dann öffnet sich die Seite «Bilder».</li>
  <li>APRS-Pakete der ISS stehen im Aufnahmeordner in den Dateien «APRS-ISS» mit dem Datum, einmal als Text und einmal als Tabelle für Excel.</li>
- <li>«Bei ARISS einreichen» zeigt alle Angaben zum Kopieren und öffnet das Formular. Das Diplom gibt es in der Regel nur bis 72 Stunden nach dem Ende der Aktion.</li>
+ <li>«Bei ARISS einreichen» und dann «ARISS-Formular ausfüllen» öffnet das Formular in einem eigenen Browserfenster und trägt Angaben und Bild ein. Abschicken musst du selbst mit «Upload!». Das Diplom gibt es in der Regel nur bis 72 Stunden nach dem Ende der Aktion.</li>
  <li>Name, Rufzeichen, E-Mail und Antenne trägst du einmal unter «Einstellungen» bei «Angaben für ARISS» ein.</li>
  <li>Hast du ein Bild hochgeladen, klick im selben Fenster auf «Als eingereicht markieren». Das Fenster schliesst sich, und beim Bild steht das Datum. Das Programm kann den Upload nicht selbst prüfen.</li>
  <li>Die automatische Aufnahme gilt immer für den gewählten Überflug und schaltet sich danach aus.</li>
@@ -154,9 +154,10 @@ dialog{background:var(--flaeche);color:var(--text);border:1px solid var(--rand);
  <div class="k"><h2>Tonaufnahmen</h2><table id="aufn"></table></div>
 </section></main>
 <dialog id="dlg"><h2 style="margin:0 0 6px">Bei ARISS einreichen</h2>
-<p style="margin:0 0 10px">ARISS bietet keine automatische Übertragung an. Hier ist alles bereit: Öffne das Formular, kopiere die Angaben hinein und wähl das Bild aus dem Bilderordner. Das Diplom beantragst du auf der Seite, die nach dem Hochladen erscheint.</p>
+<p style="margin:0 0 10px">Das Programm öffnet das ARISS-Formular in einem eigenen Browserfenster und trägt Angaben und Bild ein. Abgeschickt wird nichts: Prüf alles und klick dort selbst auf «Upload!». Das Diplom beantragst du auf der Seite, die nach dem Hochladen erscheint.</p>
 <div id="felder"></div>
-<div id="einfuss"><div class="reihe" style="margin:0"><button id="ariss" class="haupt" style="width:auto;font-size:16px;padding:9px 16px">ARISS-Formular öffnen</button><button id="dbild">Bilderordner öffnen</button><button id="dzu">Schliessen</button></div>
+<div id="einfuss"><div class="reihe" style="margin:0"><button id="ariss" class="haupt" style="width:auto;font-size:16px;padding:9px 16px">ARISS-Formular ausfüllen</button><button id="arleer">Leeres Formular</button><button id="dbild">Bilderordner öffnen</button><button id="dzu">Schliessen</button></div>
+<p id="formtext" role="status" hidden></p>
 <div id="einbox"><p id="eintext"></p><button id="einknopf"></button></div></div></dialog>
 <dialog id="hdlg"><h2 style="margin:0 0 6px">Home-Standort wählen</h2>
 <p class="matt" style="margin:0 0 10px">Klick auf den Ort deiner Antenne. Mit dem Mausrad vergrössern, mit gedrückter Maustaste verschieben. Der Punkt bleibt auf diesem Computer. Die Kartenbilder kommen von OpenStreetMap, dort ist nur der angezeigte Ausschnitt sichtbar.</p>
@@ -382,7 +383,7 @@ function einreichen(b){const a=listen.angaben,u=b.zeit_ms?new Date(b.zeit_ms):nu
  $("felder").innerHTML=F.map(([n,l,w,e],i)=>`<div class="feld"><label for="f${i}">${l}</label><input type="text" id="f${i}" data-n="${n}" value="${esc(w)}" ${e?"":"readonly"}><button data-k="f${i}">Kopieren</button></div>`).join("")+`<div class="feld"><label for="fk">Kommentar</label><textarea id="fk" rows="3" readonly></textarea><button data-k="fk">Kopieren</button></div>`;
  const komm=()=>{const x=$("f3").value.trim();$("fk").value=k+(x?` Antenna: ${x}.`:"")};komm();
  $("felder").oninput=()=>komm();$("felder").onchange=()=>{const d={};document.querySelectorAll("#felder [data-n]").forEach(e=>{if(e.dataset.n)d[e.dataset.n]=e.value.trim()});listen.angaben=d;post("angaben",d)};
- einBild=b;einZeigen();$("dlg").showModal()}
+ einBild=b;einZeigen();$("formtext").hidden=true;$("dlg").showModal()}
 $("einknopf").onclick=async()=>{const n=einBild.datei,ja=!einBild.eingereicht_ms,gut=await post("eingereicht",{datei:n,ja});if(!gut||ja)$("dlg").close();if(!gut)return;await listenLaden();einBild=listen.bilder.find(x=>x.datei===n)||einBild;einZeigen()};
 $("felder").onclick=async e=>{const k=e.target.dataset.k;if(!k)return;const f=$(k);try{await navigator.clipboard.writeText(f.value)}catch(x){f.select();document.execCommand("copy")}e.target.textContent="Kopiert";setTimeout(()=>e.target.textContent="Kopieren",1500)};
 $("bilder").onclick=e=>{if(e.target.dataset.i)einreichen(listen.bilder[e.target.dataset.i])};
@@ -424,7 +425,13 @@ $("tleneu").onclick=async()=>{$("tle").textContent="werden geladen ...";await po
 $("sql").onclick=()=>{const an=!S.sperre.an;$("sql").setAttribute("aria-pressed",an);post("sperre",{an})};$("piep").onchange=e=>post("piep",{an:e.target.checked});
 $("n1").onclick=()=>reiter(1);$("n2").onclick=()=>reiter(2);$("n3").onclick=()=>reiter(3);$("n4").onclick=()=>reiter(4);$("stumm").onclick=()=>{const n=!S.empfaenger.stumm;S.empfaenger.stumm=n;tonBis=Date.now()+2500;tonWunsch=n;tonZeigen(n);post("ton",{stumm:n})};const laut=d=>{const E=S.empfaenger,n=Math.max(0,Math.min(100,d>0?Math.floor(((E.laut??50)+d)/10)*10:Math.ceil(((E.laut??50)+d)/10)*10));E.laut=n;tonBis=Date.now()+2500;tonWunsch=E.stumm=false;tonZeigen(false);altE="";post("ton",{laut:n,stumm:false})};$("leiser").onclick=()=>laut(-10);$("lauter").onclick=()=>laut(10);$("obilder").onclick=$("dbild").onclick=()=>post("ordner",{was:"bilder"});$("oaufn").onclick=()=>post("ordner",{was:"aufnahmen"});
 $("hoch").onclick=()=>$("datei").click();$("datei").onchange=async e=>{const f=e.target.files[0];if(f)await post("hochladen?name="+encodeURIComponent(f.name),f);e.target.value=""};
-$("ariss").onclick=()=>open("https://ariss-usa.org/ARISS_SSTV/submit.php","_blank","noopener");$("dzu").onclick=()=>$("dlg").close();
+$("ariss").onclick=async()=>{const k=$("ariss"),t=$("formtext"),b=einBild;k.disabled=true;t.hidden=false;t.textContent="Das Formular wird ausgefüllt ...";const z=[];
+ try{const e=document.activeElement;if(e&&e.dataset.n)e.blur();const d={};document.querySelectorAll("#felder [data-n]").forEach(e=>{if(e.dataset.n)d[e.dataset.n]=e.value.trim()});listen.angaben=d;await post("angaben",d);
+  const j=await(await fetch("/api/formular",{method:"POST",headers:{"X-ISS":"1"},body:JSON.stringify({datei:b.datei,kommentar:$("fk").value})})).json();
+  if(j.fehler)z.push(j.fehler);else{z.push("Ausgefüllt, aber noch nicht abgeschickt. Prüf alles im neuen Fenster und klick dort selbst auf «Upload!».");if(j.fehlt.length)z.push("Bitte dort selbst eintragen: "+j.fehlt.map(T).join(", "));if(j.alt)z.push("Das Bild ist älter oder ohne Uhrzeit. Wähl Datum und Kampagne selbst.");else if(j.kampagne)z.push("Kampagne: "+j.kampagne)}}
+ catch(e){z.push("Das Programm antwortet nicht. Bitte neu starten.")}
+ k.disabled=false;if(einBild===b)t.replaceChildren(...z.map(x=>{const s=document.createElement("span");s.style.display="block";s.textContent=x;return s}))};
+$("arleer").onclick=()=>open("https://ariss-usa.org/ARISS_SSTV/submit.php","_blank","noopener");$("dzu").onclick=()=>$("dlg").close();
 // ---- Film: Fenster freigeben, läuft dann mit der Aufnahme mit
 let strom=null,rek=null,filmName="",filmKette=Promise.resolve(),filmFehler=false;
 const filmStop=()=>{if(rek&&rek.state!=="inactive")rek.stop();rek=null};
