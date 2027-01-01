@@ -12,9 +12,9 @@
 
 *Example location Innsbruck, with test picture.*
 
-**Video: how it works (1:34, in German)**
+**Video: a postcard from the ISS (5:07, in German with English subtitles)**
 
-[![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
+[![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
 > **Status:** 1.1.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 

@@ -8,9 +8,9 @@
 
 *Mit OrbitPostcard am 1. Januar 2027 von der ISS empfangen: Bild 6/12 der ARISS-SSTV-Serie 36.*
 
-**Film: So funktioniert es (1:34)**
+**Film: Post von der ISS (5:07)**
 
-[![Erklärfilm auf YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
+[![Film «Post von der ISS» auf YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
 ![Hauptfenster mit Bergen in der Himmelskarte](docs/fenster.png)
 
