@@ -4,6 +4,10 @@
 
 **Postkarten aus der Umlaufbahn.** OrbitPostcard empfängt SSTV-Bilder und APRS-Pakete der Internationalen Raumstation mit einem SDRplay-Empfänger. Das Programm steuert SDRconnect, führt die Frequenz dem Doppler nach, nimmt den Überflug auf und dekodiert die Bilder live, Zeile für Zeile. Ein drittes Modul zeigt Flugzeuge (ADS-B).
 
+![SSTV-Bild der ISS mit drei Besatzungsmitgliedern, Neujahrsgrüssen und den Rufzeichen NA1SS und RS0ISS](docs/iss-2027-01-01.png)
+
+*Mit OrbitPostcard am 1. Januar 2027 von der ISS empfangen: Bild 6/12 der ARISS-SSTV-Serie 36.*
+
 **Film: So funktioniert es (1:34)**
 
 [![Erklärfilm auf YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)

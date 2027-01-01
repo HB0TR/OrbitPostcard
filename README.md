@@ -4,6 +4,10 @@
 
 **Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. A third module shows aircraft (ADS-B).
 
+![SSTV picture from the ISS with three crew members, New Year greetings and the call signs NA1SS and RS0ISS](docs/iss-2027-01-01.png)
+
+*Received from the ISS with OrbitPostcard on 1 January 2027: picture 6/12 of ARISS SSTV series 36.*
+
 ![Main window with mountains on the sky map](docs/window-en.png)
 
 *Example location Innsbruck, with test picture.*
