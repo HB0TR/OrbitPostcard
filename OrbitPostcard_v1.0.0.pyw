@@ -28,6 +28,9 @@ ORDNER = Path(__file__).resolve().parent
 if sys.stdout is None or "--protokoll" in sys.argv:
     sys.stdout = sys.stderr = open(ORDNER / "protokoll.txt", "a", encoding="utf-8", buffering=1)
 
+import pakete
+
+pakete.sichern()                                   # vor allem, was numpy braucht
 import aprs_dekoder
 import film_index
 import gelaende
@@ -56,12 +59,14 @@ ANGABEN_ALT = ORDNER / "meine_angaben.json"  # bis 0.17.4
 WUENSCHE = ORDNER / "einstellungen.json"
 ZEITRAUM = ORDNER / "sstv_zeitraum.json"
 BEISPIEL = ORDNER / "Beispiel_Testbild.wav"
+STANDORT_FEHLT = "Bitte zuerst unter «Einstellungen» deinen Standort wählen, sonst stimmen die Überflüge nicht."
 sperre = threading.RLock()
 stopp = threading.Event()
 weck = threading.Event()
 
 Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
     "phase": "bereit",          # bereit | wartet | aufnahme | test | vorfuehrung
+    "getrennt": False,          # während der Aufnahme keine Verbindung zu SDRconnect
     "status": "", "sdr": "pruefe", "ws": "", "live": None, "ueberflug": None, "ergebnis": None, "warnung": None,
     "dekodiert": None, "livebild": None, "piep": True, "bahndaten": "", "fertig": 0, "empfaenger": {},
     "antennentest": None, "aprs": None, "adsb": None, "sperre": {"an": False, "schwelle": 4, "zu": False}, "wieder": False, "gelaende": None, "aprs_mhz": kern.APRS_HZ / 1e6, "frequenz": kern.FREQUENZ_HZ / 1e6,
@@ -610,11 +615,29 @@ def modus(hoch_ms):
 
 
 # ------------------------------------------------------------------ Aufnahme
+rettung = threading.Lock()
+
+
+def sdr_retten():
+    """Startet SDRconnect neu, wenn es während der Aufnahme abgestürzt ist. Läuft es noch, passiert nichts."""
+    with rettung:
+        try:
+            if not port_offen():
+                sdr_starten()
+        except Exception as e:
+            print("SDRconnect neu starten:", repr(e))
+
+
 def melden(art, wert):
     if art == "status":
         setze(status=wert)
     elif art == "einstellungen":
-        setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else None)
+        setze(warnung=("Nicht übernommen: " + ", ".join(wert)) if wert else None, getrennt=False)
+    elif art == "getrennt":
+        setze(getrennt=True, live=None, warnung="Keine Verbindung zu SDRconnect. Das Programm startet es wenn nötig neu "
+                                                "und nimmt dann weiter auf.")
+        if not rettung.locked():
+            threading.Thread(target=sdr_retten, daemon=True).start()
     elif art == "empfaenger":
         def zahl(n):
             try:
@@ -650,7 +673,7 @@ def aufnahme_faden(art, flug):
     try:
         with sperre:
             verlauf.clear()
-        setze(ergebnis=None, live=None, livebild=None, warnung=None, aprs=None)
+        setze(ergebnis=None, live=None, livebild=None, warnung=None, aprs=None, getrennt=False)
         frequenz, aprs = kern.FREQUENZ_HZ, False
         if art == "aufnahme":
             auf, hoch, ab = flug
@@ -658,7 +681,7 @@ def aufnahme_faden(art, flug):
             if aprs:
                 frequenz = kern.APRS_HZ
             sat = kern.satellit()
-            setze(phase="wartet", status="Wartet auf den Überflug", ueberflug=ms(auf))
+            setze(phase="wartet", status="Wartet auf diesen Überflug. Danach schaltet sich die Aufnahme wieder aus.", ueberflug=ms(auf))
             zuletzt_merken(aufnahme=ms(auf))
             threading.Thread(target=countdown, args=(auf,), daemon=True).start()
             beginn = auf - dt.timedelta(seconds=kern.VORLAUF_S)
@@ -946,7 +969,8 @@ def dekodieren(datei):
                                           else f"{n} Bilder gefunden"))
     except Exception as e:
         traceback.print_exc()
-        setze(warnung=f"Dekodieren fehlgeschlagen: {e}")
+        setze(warnung="Das ist keine lesbare WAV-Datei." if isinstance(e, (wave.Error, EOFError))
+              else f"Dekodieren fehlgeschlagen: {e}")
     finally:
         setze(dekodiert=None)
     return neu
@@ -981,9 +1005,10 @@ def bilder_liste():
 
 def aufnahmen_liste():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
-    d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ")]
+    d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ") or not p.stem.endswith("_letzte_IQ")
+         and not any(p.with_name(p.name[:-6] + e).exists() for e in ("Ton.wav", "IQ-Ton.wav"))]
     return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1),
-             "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)]}
+             "roh": p.stem.endswith("_IQ"), "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)]}
             for p in sorted(d, key=lambda p: p.stat().st_mtime, reverse=True)[:40]]
 
 
@@ -1027,7 +1052,10 @@ def aufnahmen_loeschen(namen):
     with sperre:
         if Z["phase"] in ("aufnahme", "test", "dekodieren") or Z["dekodiert"]:
             raise kern.Abbruch("Gerade wird aufgenommen oder dekodiert. Bitte danach löschen.")
-        papierkorb(pfade + [j for j in (p.with_suffix(".json") for p in pfade) if j.is_file()])
+        if Z["phase"] == "wartet" and Z["ueberflug"] and Z["ueberflug"] - ms(kern.jetzt()) < 300_000:
+            raise kern.Abbruch("Gleich beginnt eine Aufnahme. Bitte danach löschen.")
+    # ohne Sperre: Windows kann hier länger brauchen oder nachfragen
+    papierkorb(pfade + [j for j in (p.with_suffix(".json") for p in pfade) if j.is_file()])
     if any(p.exists() for p in pfade):
         raise kern.Abbruch("Nicht alles konnte gelöscht werden. Ist eine Datei noch in einem anderen Programm offen?")
 
@@ -1177,7 +1205,10 @@ def befehl(name, d):
     elif name in ("test", "vorfuehrung", "antennentest"):
         starten(name)
     elif name == "empfang":
-        mhz = float(str(d.get("mhz") or kern.FREQUENZ_HZ / 1e6).replace(",", "."))
+        try:
+            mhz = float(str(d.get("mhz") or kern.FREQUENZ_HZ / 1e6).replace(",", "."))
+        except ValueError:
+            mhz = 0
         if not 1 <= mhz <= 2000:
             raise kern.Abbruch("Bitte eine Frequenz zwischen 1 und 2000 MHz eingeben.")
         if Z["phase"] == "empfang" and abs(Z["frequenz"] - mhz) < 1e-4:
@@ -1241,6 +1272,8 @@ def befehl(name, d):
             kern.standort_setzen(str(d["locator"]))
         kern.standort_sichern()
         setze(gelaende=None)
+        if (Z["warnung"] or "").startswith(STANDORT_FEHLT[:20]):
+            setze(warnung=None)
         fluege_rechnen()
     elif name == "mindest":
         if Z["phase"] not in ("bereit", "empfang"):
@@ -1542,7 +1575,7 @@ def main():
     setze(empfaenger={"antenne": None, "antennen": [], "lna": None, "min": None, "max": None,
                       "stumm": kern.wunsch.get("audio_mute") == "true", "laut": laut})
     if not kern.STANDORT_DATEI.exists():
-        setze(warnung="Bitte zuerst unter «Einstellungen» deinen Standort wählen, sonst stimmen die Überflüge nicht.")
+        setze(warnung=STANDORT_FEHLT)
     BILDER.mkdir(exist_ok=True)
     kern.AUFNAHMEN.mkdir(exist_ok=True)
 

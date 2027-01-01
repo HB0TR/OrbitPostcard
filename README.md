@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-**Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. New in the beta: a module for aircraft (ADS-B).
+**Postcards from orbit.** OrbitPostcard receives SSTV images and APRS packets from the International Space Station with an SDRplay receiver. It controls SDRconnect, tracks Doppler, records the pass and decodes images live, line by line. A third module shows aircraft (ADS-B).
 
 ![Main window with mountains on the sky map](docs/window-en.png)
 
@@ -12,7 +12,7 @@
 
 [![Explainer video on YouTube](docs/film.jpg)](https://youtu.be/Fn0uWSR2tqQ)
 
-> **Status:** 1.0.0, the first version with pictures received directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass: two complete pictures, no gaps in the recording.
+> **Status:** 1.0.0, the first version with pictures received directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording.
 
 ## Modules
 
@@ -84,6 +84,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 |---|---|
 | `OrbitPostcard.pyw` | starts the newest version in the folder |
 | `OrbitPostcard_v….pyw` | main program and local web server |
+| `pakete.py` | installs missing Python packages on first start |
 | `iss_kern.py` | orbit, Doppler, SDRconnect control, FM receiver |
 | `sstv_dekoder.py` | Robot 36 decoder |
 | `aprs_dekoder.py` | APRS decoder |

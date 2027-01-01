@@ -2,7 +2,7 @@
 
 [English](README.md) | **Deutsch**
 
-**Postkarten aus der Umlaufbahn.** OrbitPostcard empfängt SSTV-Bilder und APRS-Pakete der Internationalen Raumstation mit einem SDRplay-Empfänger. Das Programm steuert SDRconnect, führt die Frequenz dem Doppler nach, nimmt den Überflug auf und dekodiert die Bilder live, Zeile für Zeile. Neu in der Beta: ein Modul für Flugzeuge (ADS-B).
+**Postkarten aus der Umlaufbahn.** OrbitPostcard empfängt SSTV-Bilder und APRS-Pakete der Internationalen Raumstation mit einem SDRplay-Empfänger. Das Programm steuert SDRconnect, führt die Frequenz dem Doppler nach, nimmt den Überflug auf und dekodiert die Bilder live, Zeile für Zeile. Ein drittes Modul zeigt Flugzeuge (ADS-B).
 
 **Film: So funktioniert es (1:34)**
 
@@ -12,7 +12,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.0.0, die erste Version mit Bildern direkt von der ISS (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft: zwei vollständige Bilder, keine Lücken in der Aufnahme.
+> **Stand:** 1.0.0, die erste Version mit Bildern direkt von der ISS (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme.
 
 ## Module
 
@@ -86,6 +86,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 |---|---|
 | `OrbitPostcard.pyw` | startet die neueste Version im Ordner |
 | `OrbitPostcard_v….pyw` | Hauptprogramm und lokaler Webserver |
+| `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |
 | `iss_kern.py` | Bahn, Doppler, Steuerung von SDRconnect, FM-Empfänger |
 | `sstv_dekoder.py` | Robot-36-Dekoder |
 | `aprs_dekoder.py` | APRS-Dekoder |

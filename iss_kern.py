@@ -20,7 +20,12 @@ from array import array
 from collections import deque
 from pathlib import Path
 
+import pakete
+
+pakete.sichern()
 import numpy as np
+import websockets
+from skyfield.api import EarthSatellite, load, wgs84
 
 import gelaende
 
@@ -54,16 +59,6 @@ C = 299_792.458  # km/s
 class Abbruch(Exception):
     """Fehler mit verständlicher Meldung."""
 
-
-try:
-    import websockets
-    from skyfield.api import EarthSatellite, load, wgs84
-except ImportError:
-    if subprocess.call([sys.executable, "-m", "pip", "install", "websockets", "skyfield"],
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)):
-        raise RuntimeError("Zusatzpakete konnten nicht installiert werden. Ist Internet da?")
-    import websockets
-    from skyfield.api import EarthSatellite, load, wgs84
 
 TS = load.timescale(builtin=True)
 
@@ -187,7 +182,13 @@ def lokal(t):
 
 
 # ------------------------------------------------------------------- Bahndaten
+TLE_PAUSE = 900              # s zwischen zwei Versuchen von selbst, CelesTrak sperrt, wer zu oft lädt
+tle_versuch = None
+
+
 def bahndaten_laden():
+    global tle_versuch
+    tle_versuch = time.monotonic()
     try:
         req = urllib.request.Request(TLE_URL, headers={"User-Agent": "OrbitPostcard/0.13 (+https://github.com/HB0TR/OrbitPostcard)"})
         with urllib.request.urlopen(req, timeout=20) as r:
@@ -202,6 +203,8 @@ def bahndaten_laden():
 def satellit(text=None):
     if text is None:
         if not TLE_DATEI.exists():
+            if tle_versuch is not None and time.monotonic() - tle_versuch < TLE_PAUSE:
+                raise Abbruch("Bitte Internet prüfen und «Bahndaten neu laden» klicken.")
             print("Noch keine Bahndaten vorhanden, lade sie ...")
             bahndaten_laden()
         text = TLE_DATEI.read_text(encoding="ascii")
@@ -697,7 +700,7 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                         beginn = beginn or jetzt()
                         await sdr.senden("audio_stream_enable", "true")
                         await sdr.senden("iq_stream_enable", "true")
-                        iq_start, lief = time.monotonic(), True
+                        iq_start, lief, kopf = time.monotonic(), True, time.monotonic()
                         melden("status", "AUFNAHME LÄUFT")
                         stand, seit = (0, 0), time.monotonic()
                         while weiter():
@@ -707,6 +710,10 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                                 stand, seit = (sdr.frames, sdr.iq_frames), time.monotonic()
                             elif time.monotonic() - seit > 6:
                                 raise ConnectionError("Es kommen keine Daten mehr von SDRconnect")
+                            if time.monotonic() - kopf > 5:       # Länge im Dateikopf nachführen, falls der PC abstürzt
+                                kopf = time.monotonic()
+                                wav.writeframes(b"")
+                                iq.writeframes(b"")
                             await auftraege_erledigen(sdr, melden)
                             await sdr.uebersteuerung(melden)
                             f = bahn(jetzt())[2]
@@ -737,6 +744,8 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                 print("Verbindungsproblem:", repr(e))
                 melden("status", str(e) if isinstance(e, Abbruch)
                        else "Keine Verbindung zu SDRconnect, versuche es weiter ...")
+                if not isinstance(e, Abbruch):
+                    melden("getrennt", None)
                 await asyncio.sleep(2)
             finally:
                 if sdr:

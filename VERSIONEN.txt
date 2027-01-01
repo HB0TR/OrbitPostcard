@@ -12,6 +12,11 @@ Gestartet wird immer mit OrbitPostcard.pyw, das nimmt die neueste Version.
     Windows-Profil und gelten fuer alle Versionen, bisherige Angaben werden uebernommen
   - Tonaufnahmen: Knopf "Loeschen" mit Rueckfrage. Gewaehlt wird, ob auch das Rohsignal weg soll. Die Dateien
     kommen in den Papierkorb, Bilder und Videos bleiben
+  - Start auf einem frischen PC: Alle Zusatzpakete werden zuerst installiert, mit sichtbarem Fenster
+  - Stuerzt SDRconnect waehrend der Aufnahme ab, startet das Programm es neu und zeigt das deutlich an
+  - Stuerzt das Programm oder der PC waehrend der Aufnahme ab, bleibt die Tondatei bis auf wenige Sekunden lesbar
+  - Fehlende Bahndaten: hoechstens alle 15 Minuten ein Versuch bei CelesTrak und eine klare Meldung
+  - Meldungen verschwinden, sobald die Eingabe stimmt. Mehrere Meldungen sind verstaendlicher
 
 0.17.4   31.12.2026   (Testversion)
   - ADS-B: Die Liste behaelt alle Flugzeuge seit dem Einschalten und zaehlt vorwaerts. Gerade hoerbare stehen
