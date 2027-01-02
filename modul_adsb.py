@@ -261,10 +261,7 @@ async def hoeren(melden, stopp, faden, merken=lambda: None):
         veraendert = haengt = False
         try:
             melden("status", "Stelle den Empfänger auf 1090 MHz ein ...")
-            await sdr.senden("device_stream_enable", "true")
-            await asyncio.sleep(2)
-            if str(await sdr.lesen("can_control")).lower() == "false":
-                raise kern.Abbruch("SDRconnect lässt keine Steuerung zu. Ist der SDRplay ausgewählt und frei?")
+            await sdr.einschalten()
             # Bisherige Werte festhalten. Jede ISS-Aufnahme stellt sie beim Start wieder ein,
             # auch wenn hier die Verbindung abreisst.
             for name in ("active_antenna", "audio_mute"):

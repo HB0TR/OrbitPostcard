@@ -299,6 +299,55 @@ NICHTS = _Nichts()
 
 
 # ------------------------------------------------------------------ SDRconnect
+class Wecken:
+    """Entscheidet, ob das Programm den Empfänger einschalten darf.
+
+    Findet SDRconnect keinen SDRplay, nimmt es «IQ File» als Gerät und öffnet bei jedem Einschalten ein Fenster,
+    das nach einer Datei fragt. Darum gibt es nur wenige Versuche, und neue erst, wenn sich etwas geändert hat."""
+    PAUSEN = (0, 4, 15, 40)                            # Sekunden nach dem vorherigen Versuch
+
+    def __init__(self):
+        self.geraete = self.notiz = None
+        self.zurueck()
+
+    def zurueck(self):
+        """Neue Versuche erlauben: Daten kommen, SDRconnect neu gestartet, neue Aufnahme oder ein Klick."""
+        self.nr, self.zuletzt = 0, -1e9
+
+    def notieren(self, *stand):
+        """Schreibt ins Protokoll, was SDRconnect meldet, nur bei Änderungen und ohne Seriennummer."""
+        text = [re.sub(r"\([^)]*\)", "(...)", str(w)) for w in stand]
+        if text != self.notiz:
+            self.notiz = text
+            print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Geräte: {text[0]} | gewählt: {text[1]} | Steuerung: {text[2]}")
+
+    def darf(self, geraete):
+        if geraete != self.geraete:                    # ein- oder ausgesteckt
+            self.geraete = geraete
+            self.zurueck()
+        if self.fehlt(geraete) or self.nr >= len(self.PAUSEN) \
+                or time.monotonic() - self.zuletzt < self.PAUSEN[self.nr]:
+            return False
+        self.nr, self.zuletzt = self.nr + 1, time.monotonic()
+        return True
+
+    @staticmethod
+    def sdrplay(name):
+        return bool(re.search(r"RSP|SDRplay", name or "", re.I))
+
+    def fehlt(self, geraete):
+        """Kein Empfänger in der Liste. Kurz nach dem Start von SDRconnect ist das normal, es sucht noch."""
+        return geraete is not None and all(not n.strip() or re.search(r"\bIQ\b|File|Refreshing", n, re.I) for n in geraete.split(","))
+
+    def waehlen(self, geraete, aktiv):
+        """Name des SDRplay, wenn er da ist, aber gerade ein anderes Gerät gewählt ist."""
+        if aktiv is not None and not self.sdrplay(aktiv):
+            return next((n.strip() for n in (geraete or "").split(",") if self.sdrplay(n)), None)
+
+
+wecken = Wecken()
+
+
 class SDR:
     def __init__(self, ws):
         self.ws, self.werte, self.wav, self.iq_wav = ws, {}, None, None
@@ -354,6 +403,8 @@ class SDR:
             elif len(m) > 2 and struct.unpack_from("<H", m)[0] == 2:
                 n = (len(m) - 2) // 4
                 self.iq_pakete += 1
+                if self.iq_pakete == 20:               # es kommen wirklich Daten
+                    wecken.zurueck()
                 if self.iq_wav:
                     self.iq_wav.writeframesraw(m[2:2 + n * 4])
                     self.iq_frames += n
@@ -379,13 +430,35 @@ class SDR:
                     if self.ton_hook:
                         self.ton_hook(links)
 
+    async def einschalten(self):
+        """Schaltet den Empfänger ein. Ohne SDRplay nur wenige Male, siehe Wecken."""
+        frei = str(await self.lesen("can_control")).lower()
+        geraete, aktiv = wecken.geraete, None
+        if frei != "true":
+            for _ in range(20):                        # SDRconnect sucht nach dem Start einige Sekunden lang
+                geraete = await self.lesen("valid_devices", 1.5)
+                if "Refreshing" not in (geraete or ""):
+                    break
+                await asyncio.sleep(1)
+            aktiv = await self.lesen("active_device", 1.5)
+            wecken.notieren(geraete, aktiv, frei)
+        darf = wecken.darf(geraete)
+        if darf:
+            if (name := wecken.waehlen(geraete, aktiv)):
+                print("Wähle den Empfänger")
+                await self.senden("selected_device_name", name)
+                await asyncio.sleep(1)
+            await self.senden("device_stream_enable", "true")
+            await asyncio.sleep(2)
+            frei = str(await self.lesen("can_control")).lower()
+        if frei == "false":
+            raise Abbruch("SDRconnect findet keinen SDRplay. Ist er eingesteckt?" if wecken.fehlt(geraete) else
+                          "SDRconnect lässt keine Steuerung zu. Ist der SDRplay ausgewählt und frei?")
+
     async def einrichten(self, frequenz, mitte=MITTE_HZ):
         self.mitte, self.vfo = mitte, round(frequenz)
         filter_hz = FILTER_APRS_HZ if min(abs(frequenz - APRS_HZ), abs(frequenz - 144.8e6)) < 15e3 else FILTER_HZ
-        await self.senden("device_stream_enable", "true")
-        await asyncio.sleep(2)
-        if str(await self.lesen("can_control")).lower() == "false":
-            raise Abbruch("SDRconnect lässt keine Steuerung zu. Ist der SDRplay ausgewählt und frei?")
+        await self.einschalten()
         await self.setzen("device_sample_rate", ABTASTRATE)
         await asyncio.sleep(1.5)
         await self.setzen("device_center_frequency", mitte)

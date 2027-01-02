@@ -50,10 +50,11 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.8.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.9.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
+VIDEO_ART = {".webm": "video/webm", ".mp4": "video/mp4"}
 FILM_LISTE = ORDNER / "filme_fertig.json"
 WIN = sys.platform == "win32"
 STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -307,8 +308,9 @@ def sdr_starten():
         except Exception as e:
             print("WebSocket einschalten:", repr(e))
         letzter_start = time.monotonic()
+        kern.wecken.zurueck()
         setze(sdr="startet", sdr_seit=round(time.time() * 1000))
-        print("Starte SDRconnect")
+        print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Starte SDRconnect")
         si = None
         if WIN:
             si = subprocess.STARTUPINFO()
@@ -405,7 +407,7 @@ def sdr_pruefen(wecken=False):
             if gesetzt:
                 time.sleep(0.4)
             namen = ("active_antenna", "valid_antennas", "lna_state", "lna_state_min", "lna_state_max",
-                     "audio_mute", "audio_volume_percent", "can_control")
+                     "audio_mute", "audio_volume_percent", "can_control", "valid_devices", "active_device")
             for n in namen:
                 frage("get_property", n)
             e, ende = {}, time.monotonic() + 3
@@ -421,7 +423,13 @@ def sdr_pruefen(wecken=False):
             steuerung = str(e.pop("can_control", "")).lower() != "false"
             if e:
                 melden("empfaenger", e)
-            if wecken and not steuerung:
+            geraete, aktiv = e.pop("valid_devices", None), e.pop("active_device", None)
+            kern.wecken.notieren(geraete, aktiv, steuerung)
+            if not steuerung and wecken and kern.wecken.darf(geraete):
+                if name := kern.wecken.waehlen(geraete, aktiv):
+                    print("Wähle den Empfänger")
+                    frage("selected_device_name", "", name)
+                    time.sleep(1)
                 frage("device_stream_enable", "", "true")
                 ende = time.monotonic() + 3
                 while not steuerung and time.monotonic() < ende:
@@ -1164,7 +1172,7 @@ def wuensche_sichern():
 def weiter_hoeren(los, halt):
     """Hört zu, bis gestoppt wird. Reisst die Verbindung ab oder kommen keine Daten mehr, zeigt es das an und
     versucht es weiter. Klappt es von Anfang an nicht, kommt der Fehler zurück."""
-    lief = False
+    lief, gemeldet = False, None
     try:
         while True:
             try:
@@ -1175,12 +1183,14 @@ def weiter_hoeren(los, halt):
                     return
                 if not lief:
                     raise
-                print("Empfang unterbrochen:", repr(e))
+                if repr(e) != gemeldet:            # im Protokoll nur einmal
+                    gemeldet = repr(e)
+                    print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Empfang unterbrochen:", gemeldet)
                 melden("getrennt", None)
                 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
                     setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
                 setze(status="Empfang unterbrochen, das Programm versucht es weiter")
-                if halt.wait(2):
+                if halt.wait(5 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt) else 2):
                     return
     finally:
         if Z["getrennt"] and halt is stopp:
@@ -1332,6 +1342,7 @@ def starten(art, flug=None):
         Z["von_selbst"] = False
         Z["status"] = ""
     stopp.clear()
+    kern.wecken.zurueck()
     if art != "aufnahme":
         danach = None
     if wartete:
@@ -1458,6 +1469,26 @@ def bilder_liste():
             info = {}
         aus.append({**info, "datei": p.name, "stand": int(p.stat().st_mtime), "eingereicht_ms": ein.get(p.name)})
     return aus
+
+
+def videos_liste():
+    """Videos der Überflüge, die neuesten zuerst. Ein Video, das gerade entsteht, ist noch nicht abspielbar."""
+    aus, film = [], (Z["film"] or {}).get("name") or ""
+    for p in FILME.glob("*"):
+        if p.suffix.lower() not in VIDEO_ART:
+            continue
+        try:
+            s = p.stat()
+        except OSError:                            # gerade umbenannt oder verschoben
+            continue
+        zeit, m = None, re.fullmatch(r"ISS_Film_(\d{4}-\d\d-\d\d_\d{6})", p.stem)
+        try:                                       # der Name nennt den Beginn in Ortszeit
+            zeit = round(time.mktime(time.strptime(m[1], "%Y-%m-%d_%H%M%S")) * 1000) if m else None
+        except (ValueError, OverflowError):
+            pass
+        aus.append({"datei": p.name, "zeit_ms": zeit, "mb": round(s.st_size / 1e6, 1), "stand": int(s.st_mtime),
+                    "laeuft": p.name == film or Z["phase"] in ("aufnahme", "test") and time.time() - s.st_mtime < 30})
+    return sorted(aus, key=lambda v: v["zeit_ms"] or v["stand"] * 1000, reverse=True)[:60]
 
 
 def aufnahmen_liste():
@@ -2042,6 +2073,9 @@ def befehl(name, d):
         raise kern.Abbruch("Unbekannter Befehl.")
 
 
+VIDEO_STUECK = 2_000_000
+
+
 class Seite(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -2054,6 +2088,35 @@ class Seite(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", art)
         self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def video(self, p):
+        """Schickt ein Stück des Videos. Der Browser holt sich das nächste selbst, so bleibt keine Verbindung hängen
+        und die Datei ist nur kurz offen."""
+        art, gross = VIDEO_ART.get(p.suffix.lower()), p.stat().st_size
+        if not art:
+            raise kern.Abbruch("Datei nicht gefunden.")
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "bytes=0-")
+        von, bis = (m[1], m[2]) if m else ("", "")
+        if von:
+            von, bis = int(von), min(int(bis or gross), gross - 1)
+        else:                                      # die letzten Bytes
+            von, bis = max(0, gross - int(bis or 0)), gross - 1
+        if von > bis:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{gross}")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        with open(p, "rb") as f:
+            f.seek(von)
+            daten = f.read(min(bis - von + 1, VIDEO_STUECK))
+        self.send_response(206)
+        self.send_header("Content-Type", art)
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Content-Range", f"bytes {von}-{von + len(daten) - 1}/{gross}")
+        self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(daten)
@@ -2117,13 +2180,15 @@ class Seite(BaseHTTPRequestHandler):
             elif u.path == "/api/gesendet":
                 self.antwort(adsblol.verlauf())
             elif u.path == "/api/listen":
-                self.antwort({"bilder": bilder_liste(), "aufnahmen": aufnahmen_liste(), "angaben": angaben()})
+                self.antwort({"bilder": bilder_liste(), "videos": videos_liste(), "aufnahmen": aufnahmen_liste(), "angaben": angaben()})
             elif u.path == "/sprache.js":
                 self.antwort((ORDNER / "sprache.js").read_bytes(), "text/javascript; charset=utf-8")
             elif u.path == "/live.png" and live_png:
                 self.antwort(live_png, "image/png")
             elif u.path.startswith("/bild/"):
                 self.antwort(sicher(BILDER, unquote(u.path[6:])).read_bytes(), "image/png")
+            elif u.path.startswith("/video/"):
+                self.video(sicher(FILME, unquote(u.path[7:])))
             else:
                 self.antwort({"fehler": "nicht gefunden"}, code=404)
         except (ConnectionError, BrokenPipeError):
