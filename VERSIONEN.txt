@@ -11,12 +11,19 @@ Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nim
   - "Paket fuer Fehlermeldung" speichert Log und Startpruefung als ZIP-Datei, ohne Name, Rufzeichen und Standort.
     Verschickt wird nichts
   - protokoll.txt: jede Zeile mit Datum und Uhrzeit, dazu die Anzeigen und Warnungen aus dem Fenster, hoechstens 5 MB
+  - Eigenes Startsymbol fuer Desktop und Programmfenster
+
+1.9.1    02.01.2027
+  - Beim Loeschen einer Aufnahme lassen sich auch die dekodierten Bilder ankreuzen, neben Ton und Rohsignal.
+    Von selbst angekreuzt sind die Bilder nie
 
 1.9.0    02.01.2027
   - Neue Seite "Videos" neben "Bilder": zeigt die mitgefilmten Ueberfluege mit Vorschau, Datum, Laenge und Groesse.
     Ein Klick spielt das Video im Programm ab
   - Unten links ein Link auf die Projektseite bei GitHub, unten rechts "Projekt unterstuetzen" mit der
     Lightning-Adresse fuer freiwillige Spenden, auch als QR-Code
+  - Videos, Fusszeile und die Korrektur aus 1.8.4 sind bisher nur simuliert geprueft, ohne SDRplay. Am RSP2 geprueft ist
+    der Neustart von SDRconnect mit 1.8.3, noch nicht das Ausstecken des SDRplay
 
 1.8.4    02.01.2027
   - Auch solange SDRconnect seine Geraete noch sucht ("Refreshing..."), schaltet das Programm den Empfaenger nicht ein

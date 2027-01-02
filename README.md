@@ -52,6 +52,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - continues an enabled automatic recording after a restart and decodes the first part afterwards if the program crashed
 - if SDRconnect fails while listening or the SDRplay is unplugged, the program shows it and then continues receiving by itself
 - can film the pass from its own screen, invisibly in the background (screen video without sound, the sound is saved as a separate WAV file)
+- lets you choose audio, raw signal and decoded images one by one when deleting a recording, everything goes to the recycle bin
 - shows and plays the videos of the passes on their own “Videos” page
 - “Start check” page: shows at a glance before a pass whether SDRconnect, SDRplay, antenna port, location, orbital data, disk space, internet, clock and power supply are ready
 - “Log” page: the program's messages (in German) with filter and search, plus a package for bug reports without name, call sign and location. It is only saved, not sent

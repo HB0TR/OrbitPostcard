@@ -52,6 +52,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - eine eingeschaltete automatische Aufnahme nach einem Neustart fortsetzen und nach einem Absturz den ersten Teil nachträglich dekodieren
 - fällt SDRconnect beim Mithören aus oder ist der SDRplay ausgesteckt, zeigt das Programm es an und empfängt danach von selbst weiter
 - die Anzeige während des Überflugs unsichtbar im Hintergrund mitfilmen (Bildschirmvideo ohne Ton, der Ton liegt als eigene WAV-Datei daneben)
+- beim Löschen einer Aufnahme Ton, Rohsignal und dekodierte Bilder einzeln auswählen, alles kommt in den Papierkorb
 - die Videos der Überflüge auf einer eigenen Seite «Videos» zeigen und abspielen
 - Seite «Startprüfung»: zeigt vor dem Überflug auf einen Blick, ob SDRconnect, SDRplay, Antenneneingang, Standort, Bahndaten, Speicherplatz, Internet, Uhr und Stromversorgung bereit sind
 - Seite «Log»: die Meldungen des Programms mit Filter und Suche, dazu ein Paket für Fehlermeldungen ohne Name, Rufzeichen und Standort. Es wird nur gespeichert, nicht verschickt
