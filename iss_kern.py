@@ -307,19 +307,25 @@ class Wecken:
     PAUSEN = (0, 4, 15, 40)                            # Sekunden nach dem vorherigen Versuch
 
     def __init__(self):
-        self.geraete = None
+        self.geraete = self.notiz = None
         self.zurueck()
 
     def zurueck(self):
         """Neue Versuche erlauben: Daten kommen, SDRconnect neu gestartet, neue Aufnahme oder ein Klick."""
         self.nr, self.zuletzt = 0, -1e9
 
+    def notieren(self, *stand):
+        """Schreibt ins Protokoll, was SDRconnect meldet, nur bei Änderungen und ohne Seriennummer."""
+        text = [re.sub(r"\([^)]*\)", "(...)", str(w)) for w in stand]
+        if text != self.notiz:
+            self.notiz = text
+            print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Geräte: {text[0]} | gewählt: {text[1]} | Steuerung: {text[2]}")
+
     def darf(self, geraete):
         if geraete != self.geraete:                    # ein- oder ausgesteckt
             self.geraete = geraete
             self.zurueck()
-        # Steht in der Liste kein Empfänger, reicht ein Versuch, falls er nur ungewohnt heisst.
-        if self.nr >= (1 if self.fehlt(geraete) else len(self.PAUSEN)) \
+        if self.fehlt(geraete) or self.nr >= len(self.PAUSEN) \
                 or time.monotonic() - self.zuletzt < self.PAUSEN[self.nr]:
             return False
         self.nr, self.zuletzt = self.nr + 1, time.monotonic()
@@ -330,11 +336,12 @@ class Wecken:
         return bool(re.search(r"RSP|SDRplay", name or "", re.I))
 
     def fehlt(self, geraete):
-        return bool(geraete) and not self.sdrplay(geraete)
+        """Kein Empfänger in der Liste. Kurz nach dem Start von SDRconnect ist das normal, es sucht noch."""
+        return geraete is not None and all(not n.strip() or re.search(r"\bIQ\b|File|Datei", n, re.I) for n in geraete.split(","))
 
     def waehlen(self, geraete, aktiv):
         """Name des SDRplay, wenn er da ist, aber gerade ein anderes Gerät gewählt ist."""
-        if aktiv and not self.sdrplay(aktiv):
+        if aktiv is not None and not self.sdrplay(aktiv):
             return next((n.strip() for n in (geraete or "").split(",") if self.sdrplay(n)), None)
 
 
@@ -430,10 +437,11 @@ class SDR:
         if frei != "true":
             geraete = await self.lesen("valid_devices", 1.5)
             aktiv = await self.lesen("active_device", 1.5)
+            wecken.notieren(geraete, aktiv, frei)
         darf = wecken.darf(geraete)
         if darf:
             if (name := wecken.waehlen(geraete, aktiv)):
-                print("Wähle den Empfänger:", name)
+                print("Wähle den Empfänger")
                 await self.senden("selected_device_name", name)
                 await asyncio.sleep(1)
             await self.senden("device_stream_enable", "true")

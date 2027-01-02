@@ -50,7 +50,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.8.2"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.8.3"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -423,9 +423,10 @@ def sdr_pruefen(wecken=False):
             if e:
                 melden("empfaenger", e)
             geraete, aktiv = e.pop("valid_devices", None), e.pop("active_device", None)
+            kern.wecken.notieren(geraete, aktiv, steuerung)
             if not steuerung and wecken and kern.wecken.darf(geraete):
                 if name := kern.wecken.waehlen(geraete, aktiv):
-                    print("Wähle den Empfänger:", name)
+                    print("Wähle den Empfänger")
                     frage("selected_device_name", "", name)
                     time.sleep(1)
                 frage("device_stream_enable", "", "true")

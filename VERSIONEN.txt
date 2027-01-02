@@ -3,6 +3,11 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.8.3    02.01.2027
+  - Nach dem Start von SDRconnect wartet das Programm, bis der SDRplay dort in der Liste steht, und schaltet ihn erst
+    dann ein. So geht auch beim Neustart kein Fenster fuer IQ-Dateien auf
+  - protokoll.txt nennt die Geraete, die SDRconnect meldet, ohne Seriennummer
+
 1.8.2    02.01.2027
   - Ist der SDRplay ausgesteckt, schaltet das Programm ihn nur noch wenige Male ein statt alle paar Sekunden. SDRconnect
     oeffnete sonst bei jedem Versuch ein Fenster, das nach einer IQ-Datei fragt
