@@ -19,7 +19,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.10.1. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect.
+> **Status:** 1.12.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect. The Weather module is new: so far it has only been checked with a simulated SDRconnect and a signal rebuilt from real Meteor-M2-4 data frames, decoded with SatDump 1.2.2 under Linux. It has not received a satellite itself yet.
 
 ## Modules
 
@@ -28,6 +28,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - **SSTV:** images from the ISS, with countdown, sky map and automatic recording
 - **APRS:** packet radio from the ISS (437.825 MHz) and from ground stations (144.800 MHz), switchable, with a map and an iGate
 - **ADS-B:** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
+- **WeatherSAT** (new, experimental): images from the weather satellites Meteor-M2-3 and M2-4 on 137.9 MHz, on one page with SSTV, with a shared schedule and filters, signal meter, waterfall, gain control and automatic recording of every pass. 137.900 and 137.100 MHz are recorded at the same time. The separate free program [SatDump](https://github.com/SatDump/SatDump) decodes them. An ISS recording always has priority.
 
 ![ADS-B module with simulated aircraft](docs/adsb-en.png)
 
@@ -70,6 +71,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - Brave, Chrome or Edge
 - a 2 m / 70 cm antenna
 - for ADS-B an antenna for 1090 MHz, a vertical 6.9 cm wire is enough to start with
+- for weather images [SatDump 1.2.2](https://github.com/SatDump/SatDump/releases/tag/1.2.2), installed separately. Unpack the portable version to `%LOCALAPPDATA%\Programs\SatDump`. An antenna for the 2 m band is only an experiment on 137.9 MHz, a V-dipole with two 53 cm arms works better
 
 ## Getting started
 
@@ -78,7 +80,7 @@ Choose the module at the top of the window. It remembers your last settings.
 3. If SDRconnect is missing, the top of the window says so right away. **Install SDRconnect** fetches it from sdrplay.com with winget, you confirm the licence and the installation yourself. The download page works too. If SDRconnect is in an unusual place, show the program the file `SDRconnect.exe`.
 4. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
 5. Check the SSTV frequency and period there too, both also apply to recording. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
-6. Pick a pass and click **Enable automatic recording**.
+6. Click **Enable automatic recording**. It works through the list as shown. Use the filters **SSTV** and **WeatherSAT** to choose what is in it.
 
 For a desktop shortcut with the OrbitPostcard icon, open **Settings**, scroll to **Program** at the bottom and click **Create desktop shortcut**. A shortcut from an older version gets the new icon the same way.
 
@@ -90,6 +92,7 @@ For a desktop shortcut with the OrbitPostcard icon, open **Settings**, scroll to
 | ISS APRS | 437.825 MHz | ARISS, 22 December 2026 |
 | APRS in Europe | 144.800 MHz | |
 | ADS-B, aircraft | 1090 MHz | worldwide |
+| Meteor-M2-3 and M2-4, LRPT | 137.900 and 137.100 MHz | January 2027 |
 
 ARISS sometimes changes these at short notice, see the [status page](https://www.ariss.org/current-status-of-iss-stations.html). You set the SSTV frequency in the program under “Settings”, the APRS frequency of the ISS is at the top of `iss_kern.py`.
 
@@ -101,7 +104,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 - Your exact home location is stored only in your Windows profile (`AppData\Local\OrbitPostcard`), not in the program folder. Recordings and ARISS details contain only the 6-character locator. Terrain data is downloaded as whole 1° tiles, so the server never sees the exact point.
 - ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - APRS can work as a receive-only iGate and forward received packets to [APRS-IS](https://aprs-is.net), the network aprs.fi gets its data from. This is off until you enter your callsign and passcode and switch it on. Your location is not sent, but your callsign is public with every packet. The passcode stays on your computer.
-- Raw IQ takes about 1 MB per second, roughly 900 MB per pass.
+- Raw IQ takes about 1 MB per second, roughly 900 MB per pass. Weather satellites use two frequencies, so about 1.8 GB. After decoding it goes to the recycle bin, the images and a few MB of satellite data stay.
 
 ## Files
 
@@ -124,6 +127,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `aprs_werte.py` | weather data and telemetry from APRS packets |
 | `modul_adsb.py` | ADS-B module: reception, gain control, aircraft list |
 | `adsb_dekoder.py` | ADS-B decoder (Mode S, 1090 MHz) |
+| `modul_wetter.py` | WeatherSAT module: orbits of the Meteor satellites, calls SatDump |
 | `adsblol.py` | sends aircraft messages to adsb.lol, if enabled |
 | `igate.py` | forwards APRS packets to APRS-IS, if enabled |
 | `flugdaten.py` | aircraft details from the internet |
@@ -132,10 +136,10 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `fenster.html` | user interface |
 | `sprache.js` | English texts, template for further languages |
 
-File names, folder names (`Aufnahmen` = recordings, `Bilder` = images, `Filme` = videos) and code comments are in German.
+File names, folder names (`Aufnahmen` = recordings, `Bilder` = images, `Filme` = videos) and code comments are in German. The weather satellite folders are in English: `Images`, `Recordings_Decoded`, `Recordings_Failed`.
 
 ## License
 
 [MIT](LICENSE) © 2026 Stefan (HB0TR). Built with the help of Claude (Anthropic).
 
-This is a private project, not affiliated with ARISS, NASA or SDRplay. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Aircraft details © [adsb.lol](https://www.adsb.lol) contributors, ODbL 1.0. Terrain profile: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+This is a private project, not affiliated with ARISS, NASA, SDRplay or SatDump. SatDump (GPL-3.0) is not part of OrbitPostcard. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Aircraft details © [adsb.lol](https://www.adsb.lol) contributors, ODbL 1.0. Terrain profile: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.

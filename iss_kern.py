@@ -10,10 +10,12 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import wave
@@ -38,6 +40,7 @@ FREQUENZ_HZ = 437_550_000                       # laut ARISS, SSTV-Modus Robot 3
 APRS_HZ = 437_825_000                           # Paketfunk der ISS, wenn keine Bilder gesendet werden
 MITTE_HZ = 437_500_000                          # 50 kHz daneben, damit die Störspitze der Mitte nicht stört
 ABTASTRATE = 250_000                            # ca. 1 MB/s IQ
+RATE_WEIT = 2_000_000                           # für zwei Frequenzen gleichzeitig, wird vor dem Speichern getrennt
 FILTER_HZ = 16_000                              # FM-Filterbreite für SSTV
 FILTER_APRS_HZ = 9_000                          # schmaler, damit auch schwache Pakete lesbar sind
 SCHRITT_HZ = 250                                # Frequenz erst ab dieser Abweichung nachstellen
@@ -268,9 +271,9 @@ def sicht(sat, auf, ab, schritt=2):
     return len(frei) * schritt, zeiten[frei[0]], zeiten[frei[-1]]
 
 
-def ueberfluege(sat, stunden=48, min_el=None):
+def ueberfluege(sat, stunden=48, min_el=None, zurueck=12):
     min_el = mindesthoehe() if min_el is None else min_el
-    start = jetzt() - dt.timedelta(minutes=12)
+    start = jetzt() - dt.timedelta(minutes=zurueck)     # findet auch einen Überflug, der schon läuft
     zeiten, art = sat.find_events(ORT, TS.from_datetime(start),
                                   TS.from_datetime(start + dt.timedelta(hours=stunden)),
                                   altitude_degrees=0.0)
@@ -349,14 +352,77 @@ class Wecken:
 wecken = Wecken()
 
 
+class Kanaltrenner:
+    """Trennt aus dem breiten Rohsignal (2 MS/s) während der Aufnahme schmale Bänder mit 250 kS/s heraus.
+
+    Läuft in einem eigenen Faden, damit SDRconnect nie warten muss. ziele: [(Mitte in Hz, schreiben(bytes))].
+    Gerechnet wird mit überlappenden Fourier-Transformationen, 125 Hz je Linie."""
+    N, UEBER, TEILER = 16_000, 1_600, RATE_WEIT // ABTASTRATE
+    HOECHSTENS = RATE_WEIT * 4 * 10                # Rückstand in Bytes, danach wird mit Stille aufgefüllt
+
+    def __init__(self, mitte, ziele):
+        self.ziele = [(round((m - mitte) * self.N / RATE_WEIT), schreiben) for m, schreiben in ziele]
+        k = np.arange(801) - 400
+        h = np.sinc(2 * 118e3 / RATE_WEIT * k) * np.kaiser(801, 7)
+        h = np.fft.fft(h / h.sum(), self.N)
+        m = self.N // self.TEILER
+        self.linien = np.fft.fftfreq(m, 1 / m).astype(int)
+        self.filter = (h[self.linien] * 4 / self.TEILER).astype(np.complex64)      # 4: leise Signale nicht im Runden verlieren
+        self.schritt = self.N - self.UEBER
+        self.alt, self.rest = np.zeros(self.UEBER, np.complex64), b""
+        self.warten, self.stand, self.verworfen = queue.SimpleQueue(), 0, 0
+        self.schloss = threading.Lock()
+        self.faden = threading.Thread(target=self.lauf, daemon=True)
+        self.faden.start()
+
+    def geben(self, roh):
+        with self.schloss:
+            if voll := self.stand > self.HOECHSTENS:
+                self.verworfen += len(roh) // 4
+            self.stand += 0 if voll else len(roh)
+        self.warten.put(len(roh) if voll else roh)
+
+    def lauf(self):
+        while (roh := self.warten.get()) is not None:
+            try:
+                if isinstance(roh, int):
+                    roh = bytes(roh)
+                else:
+                    with self.schloss:
+                        self.stand -= len(roh)
+                self.rest += roh
+                n = self.schritt * 4
+                while len(self.rest) >= n:
+                    block, self.rest = self.rest[:n], self.rest[n:]
+                    self.trennen(block)
+            except Exception as e:                 # zum Beispiel Festplatte voll
+                print("Kanaltrenner:", repr(e))
+
+    def trennen(self, block):
+        d = np.frombuffer(block, "<i2").astype(np.float32).view(np.complex64)
+        z = np.concatenate((self.alt, d))
+        self.alt = z[-self.UEBER:]
+        s = np.fft.fft(z)
+        for ablage, schreiben in self.ziele:
+            y = np.fft.ifft(s[(self.linien + ablage) % self.N] * self.filter)[self.UEBER // self.TEILER:]
+            w = y.astype(np.complex64).view(np.float32)
+            schreiben(np.clip(np.rint(w), -32768, 32767).astype("<i2").tobytes())
+
+    def schluss(self):
+        self.warten.put(None)
+        self.faden.join(30)
+
+
 class SDR:
     def __init__(self, ws):
+        self.rate, self.trenner = ABTASTRATE, None
         self.ws, self.werte, self.wav, self.iq_wav = ws, {}, None, None
         self.ton_hook = self.iq_hook = self.zu_stark = None
         self.gesenkt, self.ruhig_seit = 0, 0.0         # Stufen, um die Auto die Verstärkung zurückgenommen hat
         self.vfo = FREQUENZ_HZ
         self.spek_stuecke, self.spek_laenge, self.mitte, self.spek_mitte = [], 0, MITTE_HZ, FREQUENZ_HZ
         self.spitze = self.frames = self.iq_frames = 0
+        self.roh_frames = 0                            # Werte des breiten Rohsignals
         self.iq_pakete = 0                             # zählt auch beim Mithören, ob noch Daten kommen
 
     def spektrum(self, roh):
@@ -372,7 +438,9 @@ class SDR:
         z = z[:len(z) // n * n].reshape(-1, n) * np.hanning(n).astype(np.float32)
         p = np.fft.fftshift((np.abs(np.fft.fft(z, axis=1)) ** 2).mean(axis=0))
         f = np.fft.fftshift(np.fft.fftfreq(n, 1 / ABTASTRATE)) + self.mitte - self.spek_mitte
-        zeile = p[np.abs(f) <= WASSERFALL_HZ]
+        zeile = p[np.abs(f) <= (WASSERFALL_WETTER_HZ if 136.5e6 < self.spek_mitte < 138.5e6 else WASSERFALL_HZ)]
+        if len(zeile) > 2000:                      # breites Signal der Wettersatelliten, auf 400 Punkte zusammenfassen
+            zeile = zeile[:len(zeile) // 400 * 400].reshape(400, -1).mean(axis=1).repeat(4)
         zeile = 10 * np.log10(zeile[:len(zeile) // 4 * 4].reshape(-1, 4).mean(axis=1) + 1e-9)
         wasserfall(np.clip((zeile - np.median(zeile)) * 12 + 40, 0, 255).astype(np.uint8).tobytes().hex())
 
@@ -406,6 +474,11 @@ class SDR:
                 self.iq_pakete += 1
                 if self.iq_pakete == 20:               # es kommen wirklich Daten
                     wecken.zurueck()
+                if self.rate != ABTASTRATE:            # breites Rohsignal: trennen, speichern und anzeigen im eigenen Faden
+                    self.roh_frames += n
+                    if self.trenner:
+                        self.trenner.geben(m[2:2 + n * 4])
+                    continue
                 if self.iq_wav:
                     self.iq_wav.writeframesraw(m[2:2 + n * 4])
                     self.iq_frames += n
@@ -462,7 +535,7 @@ class SDR:
         self.mitte, self.vfo = mitte, round(frequenz)
         filter_hz = FILTER_APRS_HZ if min(abs(frequenz - APRS_HZ), abs(frequenz - 144.8e6)) < 15e3 else FILTER_HZ
         await self.einschalten()
-        await self.setzen("device_sample_rate", ABTASTRATE)
+        await self.setzen("device_sample_rate", self.rate)
         await asyncio.sleep(1.5)
         await self.setzen("device_center_frequency", mitte)
         await asyncio.sleep(0.5)
@@ -476,7 +549,7 @@ class SDR:
             await self.setzen(name, wert)
         await asyncio.sleep(1)
         fehler = []
-        for name, soll, tol in (("device_sample_rate", ABTASTRATE, 1000),
+        for name, soll, tol in (("device_sample_rate", self.rate, 1000),
                                 ("device_center_frequency", mitte, 1000),
                                 ("device_vfo_frequency", frequenz, 1000),
                                 ("filter_bandwidth", filter_hz, 4000),
@@ -553,6 +626,7 @@ def wach_halten(an):
 verstaerkung_auto = True      # gilt beim Mithören; eine Aufnahme ist immer vor Übersteuerung geschützt
 wunsch = {"lna_state": "0"}   # gemerkte Einstellungen; lna_state 0 = höchste Empfindlichkeit
 WASSERFALL_HZ = 15_000        # gezeigt werden so viele Hz links und rechts der Sendefrequenz
+WASSERFALL_WETTER_HZ = 75_000                   # LRPT ist rund 110 kHz breit
 wasserfall = lambda zeile: None        # wird vom Hauptprogramm gesetzt
 auftraege = deque()          # (Eigenschaft, Wert), vom Fenster: Antenne und Verstärkung
 
@@ -808,16 +882,68 @@ def iq_rate_pruefen(datei, frames, sekunden):
     return rate
 
 
-async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FREQUENZ_HZ, iq_hook=None, roh=True):
+def schreiber(sdr, iq):
+    """Für den Kanaltrenner: schreibt ein Band in seine Datei, das erste zeichnet dazu den Wasserfall (sdr)."""
+    seit = 0
+
+    def schreiben(daten):
+        nonlocal seit
+        iq.writeframesraw(daten)
+        seit += len(daten)
+        if seit > ABTASTRATE * 4 * 5:              # Länge im Dateikopf nachführen, falls der PC abstürzt
+            seit = 0
+            iq.writeframes(b"")
+        if sdr:
+            sdr.iq_frames += len(daten) // 4
+            try:
+                sdr.spektrum(daten)
+            except Exception as e:                 # Anzeige darf die Aufnahme nie stören
+                print("Wasserfall:", repr(e))
+    return schreiben
+
+
+async def breite_pruefen(sdr, weiter, empf):
+    """Misst, ob SDRconnect das breite Rohsignal wirklich so schnell liefert."""
+    await sdr.senden("iq_stream_enable", "true")
+    try:
+        t0 = time.monotonic()
+        while not sdr.roh_frames and time.monotonic() - t0 < 6 and weiter() and not empf.done():
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(0.7)
+        n0, t0 = sdr.roh_frames, time.monotonic()
+        while time.monotonic() - t0 < 3 and weiter() and not empf.done():
+            await asyncio.sleep(0.1)
+        if empf.done():
+            raise ConnectionError("Verbindung getrennt")
+        ist = (sdr.roh_frames - n0) / max(time.monotonic() - t0, 0.1)
+        print(f"Breites Rohsignal: gemessen {ist / 1e6:.3f} MS/s")
+        return not weiter() or abs(ist / RATE_WEIT - 1) < 0.05
+    finally:
+        if not empf.done():
+            await sdr.senden("iq_stream_enable", "false")
+            await asyncio.sleep(0.3)
+            sdr.roh_frames = 0
+
+
+async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FREQUENZ_HZ, iq_hook=None, roh=True,
+                    zweite=None):
     """Nimmt bis zum Zeitpunkt ende Ton (Doppler korrigiert) und IQ auf.
 
     bahn(t) -> (Elevation, Azimut, Frequenz); melden(art, wert) informiert das Fenster;
     stopp ist ein threading.Event. Verbindungsfehler führen zu neuen Versuchen, nie zum Abbruch.
     roh=False speichert nur den Ton, wenn der Platz auf der Festplatte knapp ist.
+    zweite: weitere Frequenz in der Nähe, die gleichzeitig aufgenommen wird. Jede bekommt ihre eigene IQ-Datei.
+    Liefert SDRconnect das breite Rohsignal nicht, geht es mit der ersten Frequenz allein weiter.
     """
     AUFNAHMEN.mkdir(exist_ok=True)
     stamm = f"{name}_{dt.datetime.now():%Y-%m-%d_%H%M%S}"
     datei, iq_datei = AUFNAHMEN / f"{stamm}_Ton.wav", AUFNAHMEN / f"{stamm}_IQ.wav"
+    weit, iq2_datei, iq2 = bool(zweite and roh), None, None
+    if weit:
+        iq_datei, iq2_datei = (AUFNAHMEN / f"{stamm}_{round(f / 1000)}_IQ.wav" for f in (frequenz, zweite))
+        iq2 = wave.open(str(iq2_datei), "wb")
+        iq2.setparams((2, 2, ABTASTRATE, 0, "NONE", ""))
+    roh_frames = verworfen = iq2_frames = 0
     spitze = frames = iq_frames = 0
     iq_zeit, luecken, fehler, beginn = 0.0, 0, [], None
     gefuellt = 0                                   # Werte Rohsignal, die in Lücken mit Stille aufgefüllt wurden
@@ -834,15 +960,26 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                 melden("status", AUSGESTECKT)
                 await asyncio.sleep(0.3)
                 continue
-            sdr, iq_start, lief = None, None, False
+            sdr, iq_start, lief, trenner = None, None, False, None
             try:
                 async with websockets.connect(ADRESSE, max_size=None, open_timeout=5) as ws:
                     sdr = SDR(ws)
+                    sdr.rate = RATE_WEIT if weit else ABTASTRATE
+                    mitte = (frequenz + zweite) // 2 if weit else frequenz - 50_000
                     empf = asyncio.create_task(sdr.empfangen())
                     try:
                         melden("status", "Stelle den Empfänger ein ...")
                         gesetzt = bahn(jetzt())[2]
-                        fehler = await sdr.einrichten(gesetzt, frequenz - 50_000)
+                        fehler = await sdr.einrichten(gesetzt, mitte)
+                        if weit and not ({"device_sample_rate", "device_center_frequency"} & set(fehler)):
+                            weit = await breite_pruefen(sdr, weiter, empf)
+                        elif weit:
+                            weit = False
+                        if sdr.rate != ABTASTRATE and not weit:
+                            print("Nur eine Frequenz, das breite Rohsignal kommt nicht an")
+                            sdr.rate = ABTASTRATE
+                            fehler = await sdr.einrichten(gesetzt, frequenz - 50_000)
+                        sdr.mitte = frequenz - 50_000
                         sdr.spek_mitte = frequenz
                         melden("einstellungen", fehler)
                         await empfaenger_melden(sdr, melden)
@@ -858,8 +995,13 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                                 await asyncio.to_thread(wav.writeframesraw, bytes(2 * n))
                                 if roh:
                                     await asyncio.to_thread(iq.writeframesraw, bytes(4 * m))
+                                    if weit:
+                                        await asyncio.to_thread(iq2.writeframesraw, bytes(4 * m))
                                 frames, gefuellt = frames + n, gefuellt + m
                             sdr.wav, sdr.iq_wav = wav, iq if roh else NICHTS
+                        if weit:
+                            trenner = sdr.trenner = Kanaltrenner(mitte, [
+                                (frequenz - 50_000, schreiber(sdr, iq)), (zweite - 50_000, schreiber(None, iq2))])
                         await sdr.senden("audio_stream_enable", "true")
                         await sdr.senden("iq_stream_enable", "true")
                         iq_start, lief, kopf = time.monotonic(), True, time.monotonic()
@@ -875,7 +1017,7 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                             if time.monotonic() - kopf > 5:       # Länge im Dateikopf nachführen, falls der PC abstürzt
                                 kopf = time.monotonic()
                                 wav.writeframes(b"")
-                                if roh:
+                                if roh and not weit:              # bei zwei Frequenzen macht das der Kanaltrenner
                                     iq.writeframes(b"")
                             await auftraege_erledigen(sdr, melden)
                             await sdr.uebersteuerung(melden)
@@ -888,7 +1030,7 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                                             "snr": sdr.werte.get("signal_snr"),
                                             "uebersteuert": str(sdr.werte.get("overload")).lower() == "true",
                                             "ton_s": (frames + sdr.frames) / 48000,
-                                            "iq_mb": (iq_frames + sdr.iq_frames) * 4 / 1e6})
+                                            "iq_mb": (iq_frames + sdr.iq_frames) * 4 / 1e6 * (1 + weit), "beide": weit})
                             await rauschsperre.pause(sdr, 0.5, ton_hook is None)      # nie bei SSTV
                     finally:
                         if iq_start:
@@ -898,10 +1040,16 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                                 await rauschsperre.schluss(sdr)
                                 await sdr.senden("iq_stream_enable", "false")
                                 await sdr.senden("audio_stream_enable", "false")
+                                if sdr.rate != ABTASTRATE:
+                                    await sdr.setzen("device_sample_rate", ABTASTRATE)
                             except Exception:
                                 pass
                         empf.cancel()
                         await asyncio.gather(empf, return_exceptions=True)
+                        if trenner:
+                            await asyncio.to_thread(trenner.schluss)
+                            roh_frames, verworfen = roh_frames + sdr.roh_frames, verworfen + trenner.verworfen
+                            iq2_frames += sdr.iq_frames
             except (Abbruch, OSError, asyncio.TimeoutError, websockets.exceptions.WebSocketException) as e:
                 luecken += lief
                 print("Verbindungsproblem:", repr(e))
@@ -918,13 +1066,20 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
     finally:
         wav.close()
         iq.close()
-        rate = iq_rate_pruefen(iq_datei, iq_frames, iq_zeit) if iq_frames and roh else None
+        if iq2:
+            iq2.close()
+            if iq2_frames < ABTASTRATE * 10:
+                iq2_datei.unlink(missing_ok=True)
+                iq2_datei = None
+        rate = (ABTASTRATE if iq2_frames else iq_rate_pruefen(iq_datei, iq_frames, iq_zeit)) if iq_frames and roh else None
         if not frames:
             datei.unlink(missing_ok=True)
         if not iq_frames:
             iq_datei.unlink(missing_ok=True)
         ergebnis = {"ton": datei if frames else None, "ton_s": frames / 48000, "pegel": 100 * spitze / 32768,
                     "iq": iq_datei if iq_frames and roh else None, "iq_s": (iq_frames + gefuellt) / rate if rate else 0, "iq_rate": rate,
+                    "iq2": iq2_datei, "verlust": (round(100 * max(0, 1 - (roh_frames - verworfen) / RATE_WEIT / iq_zeit), 2)
+                                                  if roh_frames and iq_zeit > 5 else None),
                     "luecken": luecken, "fehler": fehler, "beginn": beginn}
         print("ERGEBNIS", ergebnis)
         melden("ergebnis", ergebnis)
