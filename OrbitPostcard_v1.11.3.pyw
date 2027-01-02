@@ -55,7 +55,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.11.2"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.11.3"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -756,7 +756,7 @@ speicher_text = None          # Warnung, wenn der Platz auf der Festplatte knapp
 
 
 def naechster_flug():
-    """Der nächste Überflug für «Alle Überflüge aufnehmen», None wenn keiner kommt oder der Schalter aus ist."""
+    """Der nächste Überflug für die automatische Aufnahme, None wenn keiner kommt oder der Schalter aus ist."""
     wahl = zuletzt.get("alle")
     if not wahl:
         return None
@@ -822,7 +822,7 @@ def speicher_pruefen(anzahl=1):
 
 
 def serie_weiter():
-    """Schaltet die Aufnahme für den nächsten Überflug ein, solange «Alle Überflüge aufnehmen» eingeschaltet ist."""
+    """Schaltet die Aufnahme für den nächsten Überflug ein, solange die automatische Aufnahme eingeschaltet ist."""
     if Z["phase"] in ("bereit", "empfang") and not Z["dekodiert"] and not neustart.is_set() and not plan and not danach \
             and (flug := naechster_flug()):
         try:
@@ -942,6 +942,33 @@ def wetter_reihe():
         if not modul_wetter.stoert(f[2], f[4], [(g[2], g[3], g[4]) for g in genommen], 60):
             genommen.append(f)
     return sorted(genommen, key=lambda f: f[2])
+
+
+def im_zeitplan():
+    """Die Filterknöpfe über dem Zeitplan. Die automatische Aufnahme nimmt genau, was die Liste zeigt."""
+    return set(str(zuletzt.get("zeitplan", "sstv,wetter")).split(",")) & {"sstv", "wetter"}
+
+
+def zeitplan_anwenden():
+    """Gleicht eine eingeschaltete automatische Aufnahme den Filtern an. Eine laufende Aufnahme geht zu Ende."""
+    wahl = im_zeitplan()
+    if "sstv" not in wahl:
+        mit = Z["von_selbst"]                      # das Mithören läuft danach weiter wie vorher
+        befehl("ausschalten", {})
+        setze(von_selbst=mit)
+    elif zuletzt.get("alle") != iss_wahl():
+        befehl("alle", {"wahl": iss_wahl()})
+    w = "wetter" in wahl and bool(satdump())       # ohne SatDump gibt es kein Bild, nur grosse Dateien
+    if w != bool(zuletzt.get("wetter_alle")) or not w and wetter_plan:
+        wetter_alle(w)
+
+
+def iss_wahl():
+    return "sstv" if zuletzt.get("alle_wahl") == "sstv" else "alle"
+
+
+def auto_an():
+    return bool(zuletzt.get("alle") or zuletzt.get("wetter_alle"))
 
 
 def wetter_alle(an):
@@ -2047,6 +2074,7 @@ def stand():
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart", "alle")}
+    z["zeitplan"] = {"sstv": "sstv" in im_zeitplan(), "wetter": "wetter" in im_zeitplan(), "iss": iss_wahl()}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     z["wetter"] = wetter_stand(z["wetter"])
     if not sstv:
@@ -2406,11 +2434,19 @@ def befehl(name, d):
             else:
                 setze(status=wartetext())
         weck.set()
+    elif name == "zeitplan":                       # Filterknöpfe SSTV und WetterSAT, dazu die Art der ISS-Überflüge
+        an = auto_an() or bool(plan) or Z["phase"] == "wartet" or bool(wetter_plan)
+        neu = {k: bool(d[k]) if k in d else k in im_zeitplan() for k in ("sstv", "wetter")}
+        zuletzt_merken(zeitplan=",".join(k for k in neu if neu[k]))
+        if d.get("iss") in ("sstv", "alle"):
+            zuletzt_merken(alle_wahl=d["iss"])
+        if an:
+            zeitplan_anwenden()
     elif name == "auto":                           # der grosse Knopf: ISS und Wettersatelliten zusammen
         if d.get("an"):
-            befehl("alle", {"wahl": zuletzt.get("alle") or zuletzt.get("alle_wahl") or "alle"})
-            if satdump():                          # ohne SatDump gibt es kein Bild, nur grosse Dateien
-                wetter_alle(True)
+            if not im_zeitplan():
+                raise kern.Abbruch("Bitte zuerst SSTV oder WetterSAT einschalten.")
+            zeitplan_anwenden()
         else:
             wetter_alle(False)
             befehl("ausschalten", {})
@@ -2844,7 +2880,9 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan") if k in alt})
+        if "zeitplan" not in alt and auto_an():    # bis 1.11.2 gab es dafür zwei Schalter
+            zuletzt["zeitplan"] = ",".join(k for k, v in (("sstv", "alle"), ("wetter", "wetter_alle")) if zuletzt.get(v))
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
               update_auto=bool(zuletzt.get("update_auto", True)),
               sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))
