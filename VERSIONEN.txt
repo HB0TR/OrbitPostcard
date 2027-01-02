@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.8.2    02.01.2027
+  - Ist der SDRplay ausgesteckt, schaltet das Programm ihn nur noch wenige Male ein statt alle paar Sekunden. SDRconnect
+    oeffnete sonst bei jedem Versuch ein Fenster, das nach einer IQ-Datei fragt
+  - Wird der SDRplay wieder eingesteckt, waehlt das Programm ihn in SDRconnect aus und empfaengt von selbst weiter
+  - Meldung "SDRconnect findet keinen SDRplay. Ist er eingesteckt?"
+
 1.8.1    01.01.2027
   - Empfang und iGate laufen bei eingeschalteter Aufnahme weiter, bis 4 Minuten vor dem Aufgang der ISS. Nach der
     Aufnahme startet der Empfang von selbst wieder. Klemmt er, beginnt die Aufnahme trotzdem

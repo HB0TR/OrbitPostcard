@@ -50,7 +50,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.8.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.8.2"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -307,8 +307,9 @@ def sdr_starten():
         except Exception as e:
             print("WebSocket einschalten:", repr(e))
         letzter_start = time.monotonic()
+        kern.wecken.zurueck()
         setze(sdr="startet", sdr_seit=round(time.time() * 1000))
-        print("Starte SDRconnect")
+        print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Starte SDRconnect")
         si = None
         if WIN:
             si = subprocess.STARTUPINFO()
@@ -405,7 +406,7 @@ def sdr_pruefen(wecken=False):
             if gesetzt:
                 time.sleep(0.4)
             namen = ("active_antenna", "valid_antennas", "lna_state", "lna_state_min", "lna_state_max",
-                     "audio_mute", "audio_volume_percent", "can_control")
+                     "audio_mute", "audio_volume_percent", "can_control", "valid_devices", "active_device")
             for n in namen:
                 frage("get_property", n)
             e, ende = {}, time.monotonic() + 3
@@ -421,7 +422,12 @@ def sdr_pruefen(wecken=False):
             steuerung = str(e.pop("can_control", "")).lower() != "false"
             if e:
                 melden("empfaenger", e)
-            if wecken and not steuerung:
+            geraete, aktiv = e.pop("valid_devices", None), e.pop("active_device", None)
+            if not steuerung and wecken and kern.wecken.darf(geraete):
+                if name := kern.wecken.waehlen(geraete, aktiv):
+                    print("Wähle den Empfänger:", name)
+                    frage("selected_device_name", "", name)
+                    time.sleep(1)
                 frage("device_stream_enable", "", "true")
                 ende = time.monotonic() + 3
                 while not steuerung and time.monotonic() < ende:
@@ -1164,7 +1170,7 @@ def wuensche_sichern():
 def weiter_hoeren(los, halt):
     """Hört zu, bis gestoppt wird. Reisst die Verbindung ab oder kommen keine Daten mehr, zeigt es das an und
     versucht es weiter. Klappt es von Anfang an nicht, kommt der Fehler zurück."""
-    lief = False
+    lief, gemeldet = False, None
     try:
         while True:
             try:
@@ -1175,12 +1181,14 @@ def weiter_hoeren(los, halt):
                     return
                 if not lief:
                     raise
-                print("Empfang unterbrochen:", repr(e))
+                if repr(e) != gemeldet:            # im Protokoll nur einmal
+                    gemeldet = repr(e)
+                    print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Empfang unterbrochen:", gemeldet)
                 melden("getrennt", None)
                 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
                     setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
                 setze(status="Empfang unterbrochen, das Programm versucht es weiter")
-                if halt.wait(2):
+                if halt.wait(5 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt) else 2):
                     return
     finally:
         if Z["getrennt"] and halt is stopp:
@@ -1332,6 +1340,7 @@ def starten(art, flug=None):
         Z["von_selbst"] = False
         Z["status"] = ""
     stopp.clear()
+    kern.wecken.zurueck()
     if art != "aufnahme":
         danach = None
     if wartete:
