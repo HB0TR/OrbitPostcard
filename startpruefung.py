@@ -89,7 +89,9 @@ def empfaenger(l):
     if l["sdr"] != "bereit" and not l["getrennt"]:
         return punkt("empfaenger", "warte", n, "Wird geprüft, sobald SDRconnect verbunden ist.")
     da = geraete_lesen(l["geraete"])
-    if da is None or l["getrennt"] and da:
+    if l["getrennt"] and da:                       # die Liste stammt von vor dem Unterbruch
+        return punkt("empfaenger", "warte", n, "Wird geprüft, sobald SDRconnect verbunden ist.")
+    if da is None:
         return punkt("empfaenger", "warte", n, "SDRconnect sucht den SDRplay.")
     if not da:
         return punkt("empfaenger", "fehler", n, "SDRconnect findet keinen SDRplay. Steck das USB-Kabel ein, am besten direkt am Computer.")

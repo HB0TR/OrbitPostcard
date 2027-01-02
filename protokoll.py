@@ -28,6 +28,7 @@ class Protokoll:
         self.sperre = threading.RLock()
         self.zeilen, self.nr = deque(maxlen=3000), 0
         self.bytes = 0
+        self.letzte, self.gleiche = None, 0        # dieselbe Meldung mehrmals nacheinander steht nur einmal da
         self.faden = threading.local()             # jeder Faden sammelt seine Zeile selbst, sonst mischen sie sich
 
     def write(self, text):
@@ -45,6 +46,16 @@ class Protokoll:
         elif getattr(f, "spur", False):            # Zeilen unter «Traceback» gehören dazu, bis zur Fehlermeldung selbst
             a = "fehler"
             f.spur = text.startswith((" ", "\t"))
+        with self.sperre:
+            if text == self.letzte:
+                self.gleiche += 1
+                return
+            if self.gleiche:
+                self._schreiben(f"(vorherige Meldung noch {self.gleiche}-mal)", "")
+            self.letzte, self.gleiche = text, 0
+            self._schreiben(text, a)
+
+    def _schreiben(self, text, a):
         zeit = f"{dt.datetime.now():%d.%m. %H:%M:%S}"
         with self.sperre:
             self.nr += 1
@@ -121,15 +132,16 @@ def datei_lesen(pfad, hoechstens=400_000):
 # ------------------------------------------------------------------ Paket für eine Fehlermeldung
 def schwaerzen(text, geheim=()):
     """Entfernt, was den Benutzer oder seinen Ort verrät: eigene Angaben, Ordner im Benutzerprofil, Locator, Koordinaten."""
-    for g in sorted({str(g).strip() for g in geheim if g}, key=len, reverse=True):
-        if len(g) >= 3:
-            text = re.sub(r"(?<!\w)" + re.escape(g) + r"(?!\w)", "<entfernt>", text, flags=re.I)
     text = re.sub(r"""(?:[A-Za-z]:[\\/]+Users|/home|/Users)[\\/]+[^"'<>|\n]*[\\/]""", "<Benutzerordner>/", text)
     text = re.sub(r"""[A-Za-z]:[\\/]+Users[\\/]+[^"'<>|\s]+""", "<Benutzerordner>", text)
     text = re.sub(r"[\w.+\-]+@[\w\-]+\.[\w.\-]+", "<E-Mail>", text)
     text = re.sub(r"\b[A-R]{2}\d{2}[A-X]{2}(?:\d{2}(?:[A-X]{2})?)?\b", "<Locator>", text, flags=re.I)
-    text = re.sub(r"\b[NS]\d{1,2}(?:_\d\d)?_[EW]\d{1,3}(?:_\d\d)?", "<Kachel>", text)
-    return re.sub(r"-?\b\d{1,2}\.\d{3,}[,;]\s*-?\d{1,3}\.\d{3,}", "<Koordinaten>", text)
+    text = re.sub(r"(?<![A-Za-z0-9])[NS]\d{1,2}(?:_\d\d)?_[EW]\d{1,3}(?:_\d\d)?", "<Kachel>", text)
+    text = re.sub(r"-?\b\d{1,2}\.\d{3,}[,;]\s*-?\d{1,3}\.\d{3,}", "<Koordinaten>", text)
+    for g in sorted({str(g).strip() for g in geheim if g}, key=len, reverse=True):
+        if len(g) >= 3:
+            text = re.sub(r"(?<!\w)" + re.escape(g) + r"(?!\w)", "<entfernt>", text, flags=re.I)
+    return text
 
 
 def paket(ziel, log, pruefung, geheim):
