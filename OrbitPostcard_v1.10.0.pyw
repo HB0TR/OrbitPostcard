@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import math
 import os
+import platform
 import re
 import shutil
 import socket
@@ -25,8 +26,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 ORDNER = Path(__file__).resolve().parent
-if sys.stdout is None or "--protokoll" in sys.argv:
-    sys.stdout = sys.stderr = open(ORDNER / "protokoll.txt", "a", encoding="utf-8", buffering=1)
+import protokoll
+
+log = protokoll.einrichten(ORDNER)
 
 import pakete
 
@@ -44,13 +46,14 @@ import aktualisieren
 import flugdaten
 import modul_adsb
 import sdr_suche
+import startpruefung
 import numpy as np
 import sstv_dekoder as dek
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.9.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.10.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -60,6 +63,7 @@ WIN = sys.platform == "win32"
 STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SDR_CONFIG = Path(os.environ.get("APPDATA") or ORDNER) / "SDRplay" / "SDRconnect" / "config.json"
 BILDER = ORDNER / "Bilder"
+BERICHTE = ORDNER / "Fehlerberichte"
 EINGEREICHT = BILDER / "eingereicht.json"    # Bilddatei: Zeitpunkt in ms, liegt bei den Bildern
 ANGABEN = kern.DATEN / "meine_angaben.json"  # im Windows-Profil, gilt für alle Versionen und liegt nicht in der Cloud
 ANGABEN_ALT = ORDNER / "meine_angaben.json"  # bis 0.17.4
@@ -83,6 +87,7 @@ Z = {  # gemeinsamer Zustand, wird vom Fenster zweimal pro Sekunde gelesen
 }
 verlauf = deque(maxlen=1500)
 fluege, fluege_zeit = [], 0.0
+bahn_tage = None             # Alter der Bahndaten in Tagen
 sichten = {}                 # Aufgang in ms -> (Sekunden frei über den Bergen, von, bis)
 live_png, live_nr = b"", 0
 letzter_abruf = time.time()
@@ -149,9 +154,21 @@ def iss_jetzt():
     return iss_lage
 
 
+angezeigt = {}               # zuletzt ins Protokoll geschriebene Anzeige, ohne Zahlen
+
+
 def setze(**k):
     with sperre:
         Z.update(k)
+        neu = []
+        for art, name in (("status", "Anzeige:"), ("warnung", "Warnung:")):
+            if art in k:                           # Zahlen laufen mit, etwa beim Dekodieren: nur eine Zeile
+                kern_text = re.sub(r"\d+", "#", k[art] or "")
+                if kern_text and kern_text != angezeigt.get(art):
+                    neu.append((name, k[art]))
+                angezeigt[art] = kern_text
+    for zeile in neu:
+        print(*zeile)
 
 
 # Lautstärke: SDRconnect (1.0.12) kennt über die Schnittstelle nur 0..50. 50 ist sein Regler ganz
@@ -173,16 +190,17 @@ def ms(t):
 
 # ------------------------------------------------------------------ Überflüge
 def fluege_rechnen():
-    global fluege, fluege_zeit, sichten
+    global fluege, fluege_zeit, sichten, bahn_tage
     frei = {}
     try:
         sat = kern.satellit()
         neu = kern.ueberfluege(sat, 72)
         frei = {ms(f[0]): kern.sicht(sat, f[0], f[2]) for f in neu}
         tage = abs(kern.TS.now() - sat.epoch)
+        bahn_tage = tage
         setze(bahndaten=f"{tage:.1f} Tage alt".replace(".", ",") + (" – bitte neu laden!" if tage > 3 else ""))
     except Exception as e:
-        neu = []
+        neu, bahn_tage = [], None
         setze(bahndaten=f"fehlen ({e})")
     with sperre:
         fluege, fluege_zeit, sichten = neu, time.time(), frei
@@ -310,7 +328,7 @@ def sdr_starten():
         letzter_start = time.monotonic()
         kern.wecken.zurueck()
         setze(sdr="startet", sdr_seit=round(time.time() * 1000))
-        print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Starte SDRconnect")
+        print("Starte SDRconnect")
         si = None
         if WIN:
             si = subprocess.STARTUPINFO()
@@ -830,6 +848,7 @@ def planen(flug):
 
 def einschalten(flug):
     """Läuft ein Empfang und ist noch Zeit, bleibt er. Sonst wartet gleich die Aufnahme."""
+    print("Aufnahme eingeschaltet für den Überflug vom", kern.lokal(flug[0]))
     if Z["phase"] == "empfang" and rest_bis(flug) > RESERVE_S:
         planen(flug)
     else:
@@ -1185,7 +1204,7 @@ def weiter_hoeren(los, halt):
                     raise
                 if repr(e) != gemeldet:            # im Protokoll nur einmal
                     gemeldet = repr(e)
-                    print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Empfang unterbrochen:", gemeldet)
+                    print("Empfang unterbrochen:", gemeldet)
                 melden("getrennt", None)
                 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
                     setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
@@ -1590,6 +1609,69 @@ def desktop_symbol():
     setze(status="Symbol «OrbitPostcard» liegt auf dem Desktop")
 
 
+# ------------------------------------------------------------------ Startprüfung und Log
+netz = startpruefung.Netz()
+schreibbar = True
+log_start = round(time.time() * 1000)               # ändert sich bei jedem Programmstart
+
+
+def schreibprobe():
+    """Lässt sich im Programmordner schreiben?"""
+    global schreibbar
+    probe = ORDNER / "schreibprobe.tmp"
+    try:
+        probe.write_bytes(b"x")
+        probe.unlink()
+        schreibbar = True
+    except OSError as e:
+        print("Schreibprobe:", repr(e))
+        schreibbar = False
+
+
+def pruefliste():
+    """Sammelt, was das Programm schon weiss. Der Empfänger wird dafür nicht angesprochen."""
+    try:
+        frei = shutil.disk_usage(ORDNER).free / 1e6
+    except OSError:
+        frei = None
+    with sperre:
+        z = dict(Z)
+    laeuft = z["phase"] in ("empfang", "aufnahme", "test")
+    return startpruefung.pruefen({
+        "version": VERSION, "update": z["update"], "frei": ungebunden(), "windows": WIN,
+        "sdr": z["sdr"], "getrennt": laeuft and z["getrennt"],
+        "empfaengt": laeuft and bool((z["live"] or {}).get("signal") is not None or (z["adsb"] or {}).get("rate")),
+        "geraete": (kern.wecken.notiz or [None])[0],
+        "antenne": z["empfaenger"].get("antenne"), "antennen": z["empfaenger"].get("antennen") or [],
+        "standort": kern.STANDORT_DATEI.exists(), "genau": kern.GENAU, "berge": bool(kern.HORIZONT),
+        "bahn_tage": bahn_tage, "bahn_fehlt": z["bahndaten"].startswith("fehlen"),
+        "schreibbar": schreibbar, "frei_gb": frei and frei / 1000,
+        "ueberfluege": int(max(0, (frei or 0) - 1000) // MB_JE_UEBERFLUG),
+        "netz_ok": netz.ok, "abweichung": netz.abweichung, "strom": strom(),
+        "nimmt_auf": z["phase"] == "aufnahme", "naechste": z["geplant"] or z["ueberflug"] if z["phase"] in ("bereit", "empfang", "wartet") else None,
+        "alle": bool(zuletzt.get("alle"))})
+
+
+def neu_pruefen(mit_version=False):
+    """Internet, Uhr und Programmordner, auf Klick auch die neueste Version. Nie während einer Aufnahme."""
+    if Z["phase"] == "aufnahme":
+        return
+    schreibprobe()
+    netz.pruefen()
+    if mit_version and not Z["update"].get("laeuft"):
+        update_pruefen()
+
+
+def fehlerpaket():
+    """Legt das Paket für eine Fehlermeldung an, ohne Angaben zu Person und Ort."""
+    a = angaben()
+    geheim = [a.get(k) for k in ("name", "rufzeichen", "email")] + str(a.get("name") or "").split()
+    geheim += [igate.ruf, igate.ruf.split("-")[0], igate.passcode, kern.LOCATOR, *(str(w) for w in kern.PUNKT or ())]
+    kopf = f"OrbitPostcard {VERSION}, Python {sys.version.split()[0]}, {platform.platform()}\nErstellt am {dt.datetime.now():%d.%m.%Y %H:%M:%S}\n\n"
+    ziel = BERICHTE / f"Fehlerbericht_{dt.datetime.now():%Y-%m-%d_%H%M%S}.zip"
+    return protokoll.paket(ziel, log, kopf + startpruefung.als_text(pruefliste()), geheim).name
+
+
 # ------------------------------------------------------------------ Fenster
 def stand():
     with sperre:
@@ -1605,6 +1687,7 @@ def stand():
     z["gelaende_da"] = kern.GENAU and not gelaende.fehlende(kern.GELAENDE, *kern.PUNKT)
     z["frei_gb"] = round(shutil.disk_usage(ORDNER).free / 1e9, 1)
     z["version"] = VERSION
+    z["pruefung"] = startpruefung.schlimmstes(pruefliste())
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart", "alle")}
@@ -2057,8 +2140,13 @@ def befehl(name, d):
         aufnahmen_loeschen(d["dateien"])
     elif name == "eingereicht":
         eingereicht_setzen(sicher(BILDER, str(d["datei"])).name, bool(d["ja"]))
+    elif name == "neu_pruefen":
+        threading.Thread(target=neu_pruefen, args=(True,), daemon=True).start()
+    elif name == "uhrzeit":
+        if WIN:
+            os.startfile("ms-settings:dateandtime")
     elif name == "ordner":
-        ordner_oeffnen({"bilder": BILDER, "filme": FILME}.get(d.get("was"), kern.AUFNAHMEN))
+        ordner_oeffnen({"bilder": BILDER, "filme": FILME, "programm": ORDNER, "berichte": BERICHTE}.get(d.get("was"), kern.AUFNAHMEN))
     elif name == "beenden":
         if Z["phase"] != "bereit":
             raise kern.Abbruch("Es läuft noch eine Aufnahme. Bitte zuerst stoppen.")
@@ -2164,6 +2252,14 @@ class Seite(BaseHTTPRequestHandler):
                 self.antwort(flugzeuge_frueher[0]() if flugzeuge_frueher else [])
             elif u.path == "/api/stand":
                 self.antwort(stand())
+            elif u.path == "/api/pruefung":
+                self.antwort(pruefliste())
+            elif u.path == "/api/log":
+                q = parse_qs(u.query)
+                if "vorher" in q:
+                    self.antwort({"zeilen": protokoll.datei_lesen(log.vorher) if log.pfad else []})
+                else:
+                    self.antwort({"start": log_start, "zeilen": log.ab(int(q.get("ab", ["0"])[0]))})
             elif u.path == "/api/leitung":
                 self.leitung()
             elif u.path == "/api/bahn":
@@ -2230,6 +2326,8 @@ class Seite(BaseHTTPRequestHandler):
                 befehl("dekodieren", {"datei": ziel.name})
             else:
                 name, d = u.path.removeprefix("/api/"), json.loads(roh or b"{}")
+                if name == "fehlerpaket":
+                    return self.antwort({"ok": True, "datei": fehlerpaket()})
                 if name == "formular":
                     return self.antwort({"ok": True, **formular_ausfuellen(str(d["datei"]), str(d.get("kommentar", "")))})
                 befehl(name, d)
@@ -2294,12 +2392,8 @@ def fenster_oeffnen():
 
 def protokoll_beginnen():
     """Neues Protokoll erst, wenn dieses Programm wirklich läuft. Das vorige bleibt als Kopie."""
-    datei = ORDNER / "protokoll.txt"
-    if getattr(sys.stdout, "name", None) != str(datei):
-        return
     try:
-        (ORDNER / "protokoll_vorher.txt").write_bytes(datei.read_bytes())
-        sys.stdout.truncate(0)
+        log.neu()
     except (OSError, ValueError) as e:
         print("Protokoll:", repr(e))
 
@@ -2403,6 +2497,7 @@ def main():
     threading.Thread(target=film_waechter, daemon=True).start()
     threading.Thread(target=update_waechter, daemon=True).start()
     threading.Thread(target=filme_ordnen, daemon=True).start()
+    threading.Thread(target=neu_pruefen, daemon=True).start()
     fenster_oeffnen()
     print(f"OrbitPostcard {VERSION} läuft auf Port", PORT)
     server.serve_forever()

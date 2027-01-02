@@ -3,6 +3,15 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.10.0   02.01.2027
+  - Neue Seite "Startpruefung": zeigt auf einen Blick, ob Version, SDRconnect, SDRplay, Antenneneingang, Standort,
+    Bahndaten, Speicherplatz, Internet, Uhr, Stromversorgung und automatische Aufnahme bereit sind. Wo es geht, hilft ein
+    Knopf daneben, ein roter Punkt beim Menuepunkt meldet Fehler
+  - Neue Seite "Log": zeigt die Meldungen des Programms mit Uhrzeit, Filter und Suche, auch die vor dem letzten Start
+  - "Paket fuer Fehlermeldung" speichert Log und Startpruefung als ZIP-Datei, ohne Name, Rufzeichen und Standort.
+    Verschickt wird nichts
+  - protokoll.txt: jede Zeile mit Datum und Uhrzeit, dazu die Anzeigen und Warnungen aus dem Fenster, hoechstens 5 MB
+
 1.9.0    02.01.2027
   - Neue Seite "Videos" neben "Bilder": zeigt die mitgefilmten Ueberfluege mit Vorschau, Datum, Laenge und Groesse.
     Ein Klick spielt das Video im Programm ab

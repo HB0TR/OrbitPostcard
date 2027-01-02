@@ -319,7 +319,7 @@ class Wecken:
         text = [re.sub(r"\([^)]*\)", "(...)", str(w)) for w in stand]
         if text != self.notiz:
             self.notiz = text
-            print(f"{dt.datetime.now():%d.%m. %H:%M:%S} Geräte: {text[0]} | gewählt: {text[1]} | Steuerung: {text[2]}")
+            print(f"Geräte: {text[0]} | gewählt: {text[1]} | Steuerung: {text[2]}")
 
     def darf(self, geraete):
         if geraete != self.geraete:                    # ein- oder ausgesteckt
