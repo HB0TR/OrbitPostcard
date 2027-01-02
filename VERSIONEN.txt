@@ -12,6 +12,8 @@ Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nim
     Ein Klick spielt das Video im Programm ab
   - Unten links ein Link auf die Projektseite bei GitHub, unten rechts "Projekt unterstuetzen" mit der
     Lightning-Adresse fuer freiwillige Spenden, auch als QR-Code
+  - Videos, Fusszeile und die Korrektur aus 1.8.4 sind bisher nur simuliert geprueft, ohne SDRplay. Am RSP2 geprueft ist
+    der Neustart von SDRconnect mit 1.8.3, noch nicht das Ausstecken des SDRplay
 
 1.8.4    02.01.2027
   - Auch solange SDRconnect seine Geraete noch sucht ("Refreshing..."), schaltet das Programm den Empfaenger nicht ein
