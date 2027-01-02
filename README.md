@@ -1,4 +1,4 @@
-# OrbitPostcard
+# <img src="docs/icon.svg" width="48" alt=""> OrbitPostcard
 
 **English** | [Deutsch](README.de.md)
 
@@ -19,7 +19,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.9.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. New in 1.9.0 and so far checked only in simulation: the “Videos” page, the footer and the latest fix for starting SDRconnect (1.8.4).
+> **Status:** 1.10.1. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect.
 
 ## Modules
 
@@ -50,9 +50,12 @@ Choose the module at the top of the window. It remembers your last settings.
 - waterfall, signal meter, antenna port switching, squelch for the speaker (SQL button)
 - records all passes one after another if you want, checks the free disk space, and keeps receiving and feeding the iGate in between
 - continues an enabled automatic recording after a restart and decodes the first part afterwards if the program crashed
-- if SDRconnect fails while listening or the SDRplay is unplugged, the program shows it and then continues receiving by itself
+- if SDRconnect fails while listening or the SDRplay is unplugged, the program shows it and then continues receiving by itself; after you plug it in again it restarts SDRconnect once
 - can film the pass from its own screen, invisibly in the background (screen video without sound, the sound is saved as a separate WAV file)
+- lets you choose audio, raw signal and decoded images one by one when deleting a recording, everything goes to the recycle bin
 - shows and plays the videos of the passes on their own “Videos” page
+- “Start check” page: shows at a glance before a pass whether SDRconnect, SDRplay, antenna port, location, orbital data, disk space, internet, clock and power supply are ready
+- “Log” page: the program's messages (in German) with filter and search, plus a package for bug reports without name, call sign and location. It is only saved, not sent
 - a link to this project page at the bottom left, and the Lightning address for voluntary donations at the bottom right, also as a QR code
 - fills in the ARISS image form in a separate browser window, using the details stored once in the settings. You check it and send it yourself. The program notes which images you have submitted
 - tells you about newer versions and installs them after a click, can be switched off
@@ -77,6 +80,8 @@ Choose the module at the top of the window. It remembers your last settings.
 5. Check the SSTV frequency and period there too, both also apply to recording. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 6. Pick a pass and click **Enable automatic recording**.
 
+For a desktop shortcut with the OrbitPostcard icon, open **Settings**, scroll to **Program** at the bottom and click **Create desktop shortcut**. A shortcut from an older version gets the new icon the same way.
+
 ## Frequencies
 
 | Mode | Frequency | As of |
@@ -92,7 +97,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 
 - The program is **receive only** and never transmits.
 - The window is a page on your own computer (`127.0.0.1`) and cannot be reached from outside.
-- Internet is used for orbital data (CelesTrak, or ARISS as a fallback), the check for a newer version (GitHub, installed only when you click “Update now”), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
+- Internet is used for orbital data (CelesTrak, or ARISS as a fallback), the check for a newer version (GitHub, installed only when you click “Update now”), checking internet and the clock at start and with “Check again” (GitHub), map tiles (OpenStreetMap), terrain data (once, about 100 MB, Copernicus DEM on AWS Open Data), the NASA live stream (YouTube) and aircraft details when you click an aircraft (adsb.lol, adsbdb.com). Reception works without it.
 - Your exact home location is stored only in your Windows profile (`AppData\Local\OrbitPostcard`), not in the program folder. Recordings and ARISS details contain only the 6-character locator. Terrain data is downloaded as whole 1° tiles, so the server never sees the exact point.
 - ADS-B can send the received aircraft messages to the open network [adsb.lol](https://www.adsb.lol). This is off until you enable it. Your location, name and callsign are not sent, but adsb.lol sees your internet address, and the aircraft roughly reveal your area. The data is released under CC0.
 - APRS can work as a receive-only iGate and forward received packets to [APRS-IS](https://aprs-is.net), the network aprs.fi gets its data from. This is off until you enter your callsign and passcode and switch it on. Your location is not sent, but your callsign is public with every packet. The passcode stays on your computer.
@@ -103,11 +108,14 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | File | Purpose |
 |---|---|
 | `Start_OrbitPostcard.bat` | checks for Python, installs it if you agree, and starts the program |
+| `OrbitPostcard.ico` | the program icon, for the desktop shortcut and the window |
 | `OrbitPostcard.pyw` | starts the newest version in the folder |
 | `OrbitPostcard_v….pyw` | main program and local web server |
 | `pakete.py` | installs missing Python packages on first start |
 | `iss_kern.py` | orbit, Doppler, SDRconnect control, FM receiver |
 | `sdr_suche.py` | finds SDRconnect and installs it if you want |
+| `startpruefung.py` | the items of the “Start check” page |
+| `protokoll.py` | messages with time for the “Log” page, package for bug reports |
 | `ariss_formular.py` | fills in the ARISS image form, never sends it |
 | `aktualisieren.py` | installs a newer version after a click |
 | `film_fenster.py` | films the pass in an invisible browser window |

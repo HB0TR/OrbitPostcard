@@ -71,12 +71,12 @@ def aktualisieren(bisher):
     with tempfile.TemporaryDirectory() as t:
         ziel = Path(t) / "programm"
         shutil.copytree(bisher, ziel)
-        (ziel / "standort.txt").write_text("JN47", encoding="utf-8")
+        (ziel / "standort.txt").write_text("JO62", encoding="utf-8")
         alte = next(ziel.glob("OrbitPostcard_v*.pyw")).name
         namen = alt.laden(neu, Path(t) / "ablage")
         alt.einsetzen(ziel, Path(t) / "ablage", namen, "bisher")
         assert [p.name for p in ziel.glob("OrbitPostcard_v*.pyw")] == [f"OrbitPostcard_v{neu}.pyw"]
-        assert (ziel / "_OLD" / "bisher" / alte).exists() and (ziel / "standort.txt").read_text() == "JN47"
+        assert (ziel / "_OLD" / "bisher" / alte).exists() and (ziel / "standort.txt").read_text() == "JO62"
         assert (ziel / "fenster.html").read_bytes() == (ordner / "fenster.html").read_bytes()
     print("      ", alte, "nimmt", neu, "an")
 

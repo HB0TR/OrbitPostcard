@@ -3,6 +3,30 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.10.1   02.01.2027
+  - Der SDRplay ist ausgesteckt: Das Programm fragt Windows, ob er am USB steckt, und laesst SDRconnect so lange in Ruhe.
+    Vorher schaltete es ihn nochmals ein und startete SDRconnect neu, und Fenster mit der Frage nach einer IQ-Datei gingen auf
+  - Nach dem Einstecken startet es SDRconnect einmal neu. Vorher fand SDRconnect den SDRplay nicht wieder (am RSP2
+    beobachtet) und der Empfang blieb aus. Das gilt auch mitten in einer Aufnahme
+  - Startpruefung und Log melden das Ausstecken
+  - Am RSP2 geprueft beim Mithoeren. Ein einzelnes Fenster kann SDRconnect beim Ausstecken selbst oeffnen, der Neustart
+    schliesst es wieder
+  - Nach einem langen Unterbruch in einer kurzen Aufnahme stand im Rohsignal die falsche Abtastrate, korrigiert
+
+1.10.0   02.01.2027
+  - Neue Seite "Startpruefung": zeigt auf einen Blick, ob Version, SDRconnect, SDRplay, Antenneneingang, Standort,
+    Bahndaten, Speicherplatz, Internet, Uhr, Stromversorgung und automatische Aufnahme bereit sind. Wo es geht, hilft ein
+    Knopf daneben, ein roter Punkt beim Menuepunkt meldet Fehler
+  - Neue Seite "Log": zeigt die Meldungen des Programms mit Uhrzeit, Filter und Suche, auch die vor dem letzten Start
+  - "Paket fuer Fehlermeldung" speichert Log und Startpruefung als ZIP-Datei, ohne Name, Rufzeichen und Standort.
+    Verschickt wird nichts
+  - protokoll.txt: jede Zeile mit Datum und Uhrzeit, dazu die Anzeigen und Warnungen aus dem Fenster, hoechstens 5 MB
+  - Eigenes Startsymbol fuer Desktop und Programmfenster
+
+1.9.1    02.01.2027
+  - Beim Loeschen einer Aufnahme lassen sich auch die dekodierten Bilder ankreuzen, neben Ton und Rohsignal.
+    Von selbst angekreuzt sind die Bilder nie
+
 1.9.0    02.01.2027
   - Neue Seite "Videos" neben "Bilder": zeigt die mitgefilmten Ueberfluege mit Vorschau, Datum, Laenge und Groesse.
     Ein Klick spielt das Video im Programm ab
