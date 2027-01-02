@@ -9,6 +9,8 @@ Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nim
   - Nach dem Einstecken startet es SDRconnect einmal neu. Vorher fand SDRconnect den SDRplay nicht wieder (am RSP2
     beobachtet) und der Empfang blieb aus. Das gilt auch mitten in einer Aufnahme
   - Startpruefung und Log melden das Ausstecken
+  - Am RSP2 geprueft beim Mithoeren. Ein einzelnes Fenster kann SDRconnect beim Ausstecken selbst oeffnen, der Neustart
+    schliesst es wieder
   - Nach einem langen Unterbruch in einer kurzen Aufnahme stand im Rohsignal die falsche Abtastrate, korrigiert
 
 1.10.0   02.01.2027
