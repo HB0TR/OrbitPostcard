@@ -5,6 +5,7 @@ Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nim
 
 1.11.4   02.01.2027
   - Ist der Ton stumm, bleibt die Lautstaerke in Prozent neben dem Lautsprecher stehen
+  - Sind zwei Fenster offen, springt die Frequenz beim Mithoeren nicht mehr hin und her
 
 1.11.3   02.01.2027
   - SSTV und WetterSAT sind eine Seite. Ueber dem Zeitplan blenden zwei Filter, SSTV und WetterSAT, die Ueberfluege
