@@ -14,7 +14,8 @@ ZIP_URL = os.environ.get("ISS_UPDATE_ZIP") or "https://codeload.github.com/HB0TR
 MAX_BYTES = 60_000_000
 # Gehören dem Benutzer. Sie liegen nie auf GitHub, sicherheitshalber werden sie trotzdem nie angefasst.
 PERSOENLICH = {"standort.txt", "meine_angaben.json", "einstellungen.json", "rauschsperre.json", "filme_fertig.json",
-               "sstv_zeitraum.json", "iss_bahndaten.txt", "adsb.json", "adsblol.json", "adsblol_verlauf.json", "zuletzt.json"}
+               "sstv_zeitraum.json", "iss_bahndaten.txt", "wetter_bahndaten.txt", "adsb.json", "adsblol.json",
+               "adsblol_verlauf.json", "zuletzt.json"}
 ORDNER_FREI = {"docs"}
 
 

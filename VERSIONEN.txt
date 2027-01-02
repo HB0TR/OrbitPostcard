@@ -3,6 +3,14 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.11.0   02.01.2027
+  - Neues Modul "Wetter": nimmt die Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz auf. Ueberfluege beider Satelliten,
+    Aufnahme mit einem Klick, danach Bilder in Farbe und je Kanal. Das Dekodieren macht das kostenlose Programm SatDump,
+    das separat installiert wird. Fehlt es, bleibt das Rohsignal gespeichert und laesst sich spaeter dekodieren
+  - Die ISS-Aufnahme hat immer Vorrang, und ein vorher laufender Empfang geht nach der Aufnahme weiter
+  - Nur simuliert geprueft: mit nachgebildetem SDRconnect und einem Signal aus echten Datenrahmen von Meteor-M2-4,
+    dekodiert mit SatDump 1.2.2 unter Linux. Noch nicht am RSP2 und noch kein eigener Empfang
+
 1.10.1   02.01.2027
   - Der SDRplay ist ausgesteckt: Das Programm fragt Windows, ob er am USB steckt, und laesst SDRconnect so lange in Ruhe.
     Vorher schaltete es ihn nochmals ein und startete SDRconnect neu, und Fenster mit der Frage nach einer IQ-Datei gingen auf

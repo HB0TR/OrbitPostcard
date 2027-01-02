@@ -52,7 +52,7 @@ dateien = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files"], cwd=WU
                          text=True, encoding="utf-8").stdout.splitlines()
 dateien = [d for d in dateien if not d.startswith(".")]
 persoenlich = {"standort.txt", "meine_angaben.json", "einstellungen.json", "rauschsperre.json", "filme_fertig.json",
-               "sstv_zeitraum.json", "iss_bahndaten.txt", "adsb.json", "adsblol.json", "adsblol_verlauf.json", "zuletzt.json",
+               "sstv_zeitraum.json", "iss_bahndaten.txt", "wetter_bahndaten.txt", "adsb.json", "adsblol.json", "adsblol_verlauf.json", "zuletzt.json",
                "feeder.json", "igate.json", "protokoll.txt", "protokoll_vorher.txt"}
 fremd = [d for d in dateien if d.split("/")[-1].lower() in persoenlich or "/" in d and not d.startswith("docs/")]
 pruefe(not fremd, "keine persönlichen Dateien und keine fremden Ordner " + " ".join(fremd))

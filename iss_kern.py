@@ -268,9 +268,9 @@ def sicht(sat, auf, ab, schritt=2):
     return len(frei) * schritt, zeiten[frei[0]], zeiten[frei[-1]]
 
 
-def ueberfluege(sat, stunden=48, min_el=None):
+def ueberfluege(sat, stunden=48, min_el=None, zurueck=12):
     min_el = mindesthoehe() if min_el is None else min_el
-    start = jetzt() - dt.timedelta(minutes=12)
+    start = jetzt() - dt.timedelta(minutes=zurueck)     # findet auch einen Überflug, der schon läuft
     zeiten, art = sat.find_events(ORT, TS.from_datetime(start),
                                   TS.from_datetime(start + dt.timedelta(hours=stunden)),
                                   altitude_degrees=0.0)
