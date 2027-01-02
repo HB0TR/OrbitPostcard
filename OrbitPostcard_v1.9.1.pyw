@@ -50,7 +50,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.9.0"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.9.1"             # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -1491,12 +1491,33 @@ def videos_liste():
     return sorted(aus, key=lambda v: v["zeit_ms"] or v["stand"] * 1000, reverse=True)[:60]
 
 
+def stamm(name):
+    """Name der Aufnahme ohne Endung, gleich für Ton, Rohsignal und den Ton aus dem Rohsignal."""
+    return re.sub(r"_(Ton|IQ-Ton|IQ)$", "", Path(name).stem)
+
+
+def bilder_je_aufnahme():
+    """Dekodierte Bilder nach Aufnahme. Jedes Bild nennt in seiner Begleitdatei die Tondatei, aus der es stammt."""
+    aus, ein = {}, eingereicht()
+    for p in sorted(BILDER.glob("*.png")):
+        try:
+            q = str(json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))["quelle"])
+            eintrag = {"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1), "stand": int(p.stat().st_mtime),
+                       "eingereicht": p.name in ein}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue                               # von Hand gespeichert oder ohne Angaben
+        aus.setdefault(stamm(q), []).append(eintrag)
+    return aus
+
+
 def aufnahmen_liste():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
+    bilder = bilder_je_aufnahme()
     d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ") or not p.stem.endswith("_letzte_IQ")
          and not any(p.with_name(p.name[:-6] + e).exists() for e in ("Ton.wav", "IQ-Ton.wav"))]
     return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1),
-             "roh": p.stem.endswith("_IQ"), "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)]}
+             "roh": p.stem.endswith("_IQ"), "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)],
+             "bilder": bilder.get(stamm(p.name), [])}
             for p in sorted(d, key=lambda p: p.stat().st_mtime, reverse=True)[:40]]
 
 
@@ -1533,9 +1554,10 @@ def papierkorb(dateien):
         print("Papierkorb:", fehler, bool(a.abgebrochen))
 
 
-def aufnahmen_loeschen(namen):
-    pfade = [sicher(kern.AUFNAHMEN, str(n)) for n in namen]
-    if not pfade or any(p.suffix.lower() != ".wav" for p in pfade):
+def aufnahmen_loeschen(namen, bilder=()):
+    ton, bild = [sicher(kern.AUFNAHMEN, str(n)) for n in namen], [sicher(BILDER, str(n)) for n in bilder]
+    pfade = ton + bild
+    if not pfade or any(p.suffix.lower() != ".wav" for p in ton) or any(p.suffix.lower() != ".png" for p in bild):
         raise kern.Abbruch("Datei nicht gefunden.")
     with sperre:
         if Z["phase"] in ("aufnahme", "test", "dekodieren") or Z["dekodiert"]:
@@ -2054,7 +2076,7 @@ def befehl(name, d):
             raise kern.Abbruch("Es wird schon dekodiert.")
         threading.Thread(target=dekodieren, args=(sicher(kern.AUFNAHMEN, str(d["datei"])),), daemon=True).start()
     elif name == "loeschen":
-        aufnahmen_loeschen(d["dateien"])
+        aufnahmen_loeschen(d["dateien"], d.get("bilder") or ())
     elif name == "eingereicht":
         eingereicht_setzen(sicher(BILDER, str(d["datei"])).name, bool(d["ja"]))
     elif name == "ordner":

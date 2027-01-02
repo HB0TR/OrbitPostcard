@@ -3,6 +3,10 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.9.1    02.01.2027
+  - Beim Loeschen einer Aufnahme lassen sich auch die dekodierten Bilder ankreuzen, neben Ton und Rohsignal.
+    Von selbst angekreuzt sind die Bilder nie
+
 1.9.0    02.01.2027
   - Neue Seite "Videos" neben "Bilder": zeigt die mitgefilmten Ueberfluege mit Vorschau, Datum, Laenge und Groesse.
     Ein Klick spielt das Video im Programm ab
