@@ -3,6 +3,16 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.12.0   02.01.2027
+  - WetterSAT nimmt 137,900 und 137,100 MHz gleichzeitig auf und dekodiert beide
+  - Das Rohsignal (rund 1,8 GB je Ueberflug) kommt danach in den Papierkorb. Es bleiben die Bilder und die kleinen
+    Satellitendaten (.cadu), aus denen dieselben Bilder wieder entstehen. Bricht SatDump ab, bleibt das Rohsignal.
+    Neuer Schalter unter Einstellungen: aus heisst, alle Rohsignale bleiben liegen. Ein Knopf
+    darunter legt alle Aufnahmen ohne Bild in den Papierkorb
+  - Wetterbilder heissen neu nach Datum, Uhrzeit und Satellit, zum Beispiel 2027-01-03_0344_Meteor-M2-4_1.png
+  - Drei Ordner: Images (Wetterbilder), Recordings_Decoded (Satellitendaten) und Recordings_Failed (nicht verarbeitet).
+    Wie stark das Signal war, steht daneben in kleinen Messwert-Dateien
+
 1.11.5   02.01.2027
   - Von den Filtern SSTV und WetterSAT bleibt immer mindestens einer eingeschaltet
 

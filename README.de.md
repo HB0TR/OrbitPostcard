@@ -19,7 +19,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.11.5. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme. Die Seiten «Startprüfung» und «Log» sind am RSP2 unter Windows geprüft, ebenso das Aus- und Einstecken des SDRplay beim Mithören. Mitten in einer Aufnahme ist es bisher nur mit einem nachgebildeten SDRconnect geprüft. Das Modul Wetter ist neu und bisher nur simuliert geprüft: mit einem nachgebildeten SDRconnect und einem Signal aus echten Datenrahmen von Meteor-M2-4, dekodiert mit SatDump 1.2.2 unter Linux. Einen Satelliten hat es noch nicht selbst empfangen.
+> **Stand:** 1.12.0. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme. Die Seiten «Startprüfung» und «Log» sind am RSP2 unter Windows geprüft, ebenso das Aus- und Einstecken des SDRplay beim Mithören. Mitten in einer Aufnahme ist es bisher nur mit einem nachgebildeten SDRconnect geprüft. Das Modul Wetter ist neu und bisher nur simuliert geprüft: mit einem nachgebildeten SDRconnect und einem Signal aus echten Datenrahmen von Meteor-M2-4, dekodiert mit SatDump 1.2.2 unter Linux. Einen Satelliten hat es noch nicht selbst empfangen.
 
 ## Module
 
@@ -28,7 +28,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - **SSTV:** Bilder der ISS, mit Countdown, Himmelskarte und automatischer Aufnahme
 - **APRS:** Datenfunk der ISS (437,825 MHz) und der Stationen am Boden (144,800 MHz), umschaltbar, mit Karte und iGate
 - **ADS-B:** Flugzeuge auf 1090 MHz, mit Karte, Liste, CSV und Wasserfall. Ein Klick auf ein Flugzeug holt Typ, Kennzeichen und übliche Strecke. Wenn du willst, gibt das Programm die empfangenen Daten an das offene Netzwerk adsb.lol weiter.
-- **WetterSAT** (neu, im Versuch): Bilder der Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz, auf einer Seite mit SSTV, mit gemeinsamem Zeitplan und Filtern, Pegel, Wasserfall, Verstärkung und automatischer Aufnahme aller Überflüge. Das Dekodieren macht das separate, kostenlose Programm [SatDump](https://github.com/SatDump/SatDump). Eine ISS-Aufnahme hat immer Vorrang.
+- **WetterSAT** (neu, im Versuch): Bilder der Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz, auf einer Seite mit SSTV, mit gemeinsamem Zeitplan und Filtern, Pegel, Wasserfall, Verstärkung und automatischer Aufnahme aller Überflüge. 137,900 und 137,100 MHz werden gleichzeitig aufgenommen. Das Dekodieren macht das separate, kostenlose Programm [SatDump](https://github.com/SatDump/SatDump). Eine ISS-Aufnahme hat immer Vorrang.
 
 ![Modul ADS-B mit simulierten Flugzeugen](docs/adsb-de.png)
 
@@ -94,7 +94,7 @@ Für ein Symbol auf dem Desktop öffne **Einstellungen**, geh ganz nach unten zu
 | APRS der ISS | 437,825 MHz | ARISS, 22.12.2026 |
 | APRS in Europa | 144,800 MHz | |
 | ADS-B, Flugzeuge | 1090 MHz | weltweit |
-| Meteor-M2-3 und M2-4, LRPT | 137,900 MHz | Januar 2027 |
+| Meteor-M2-3 und M2-4, LRPT | 137,900 und 137,100 MHz | Januar 2027 |
 
 ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statusseite](https://www.ariss.org/current-status-of-iss-stations.html). Die SSTV-Frequenz stellst du im Programm unter «Einstellungen» ein, die APRS-Frequenz der ISS steht oben in `iss_kern.py`.
 
@@ -106,7 +106,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 - Dein genauer Home-Standort liegt nur in deinem Windows-Profil (`AppData\Local\OrbitPostcard`), nicht im Programmordner. Aufnahmen und die Angaben für ARISS enthalten nur den 6-stelligen Locator. Geländedaten werden als ganze Kacheln von 1° geladen, der Server sieht den genauen Punkt also nie.
 - ADS-B kann die empfangenen Meldungen an das offene Netzwerk [adsb.lol](https://www.adsb.lol) senden. Das ist aus, bis du es einschaltest. Standort, Name und Rufzeichen werden nicht gesendet, aber adsb.lol sieht deine Internetadresse, und die Flugzeuge verraten ungefähr deine Gegend. Die Daten sind dann unter CC0 frei.
 - APRS kann als iGate arbeiten, das nur empfängt, und die Pakete an [APRS-IS](https://aprs-is.net) weitergeben, das Netz, aus dem aprs.fi seine Daten holt. Das ist aus, bis du Rufzeichen und Passcode einträgst und es einschaltest. Dein Standort wird nicht gesendet, dein Rufzeichen steht aber öffentlich bei jedem Paket. Der Passcode bleibt auf deinem Computer.
-- Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 900 MB pro Überflug.
+- Das Rohsignal braucht rund 1 MB pro Sekunde, also etwa 900 MB pro Überflug. Bei den Wettersatelliten sind es zwei Frequenzen, also rund 1,8 GB. Nach dem Dekodieren kommt es in den Papierkorb, es bleiben die Bilder und wenige MB Satellitendaten.
 
 ## Dateien
 

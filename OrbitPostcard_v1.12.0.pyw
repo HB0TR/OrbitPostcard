@@ -55,7 +55,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.11.5"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.12.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -66,7 +66,10 @@ STILL = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SDR_CONFIG = Path(os.environ.get("APPDATA") or ORDNER) / "SDRplay" / "SDRconnect" / "config.json"
 BILDER = ORDNER / "Bilder"
 BERICHTE = ORDNER / "Fehlerberichte"
-WETTER = ORDNER / "Wetterbilder"
+# Ordner der Wettersatelliten, in beiden Sprachen gleich
+WETTER = ORDNER / "Images"
+MIT_BILD = ORDNER / "Recordings_Decoded"       # woraus Bilder entstanden sind
+OHNE_BILD = ORDNER / "Recordings_Failed"       # ohne Bild oder nicht verarbeitet
 EINGEREICHT = BILDER / "eingereicht.json"    # Bilddatei: Zeitpunkt in ms, liegt bei den Bildern
 ANGABEN = kern.DATEN / "meine_angaben.json"  # im Windows-Profil, gilt für alle Versionen und liegt nicht in der Cloud
 ANGABEN_ALT = ORDNER / "meine_angaben.json"  # bis 0.17.4
@@ -750,7 +753,7 @@ def mhz_lesen(text):
     return mhz if 1 <= mhz <= 2000 else None
 
 
-MB_JE_UEBERFLUG = 900
+MB_JE_UEBERFLUG = 900                              # Wettersatelliten: je Frequenz
 letzter_flug = 0              # Aufgang des Überflugs, der zuletzt aufgenommen wurde (ms)
 speicher_text = None          # Warnung, wenn der Platz auf der Festplatte knapp ist
 
@@ -1094,7 +1097,7 @@ def wetter_planen_ende():
 
 def wetter_faden(flug):
     nr, name, auf, hoch, ab = flug
-    halt, erg, iq = stopp, {}, None
+    halt, erg, iq, iqs = stopp, {}, None, []
     kern.wach_halten(True)
     wetter_setzen(laeuft={"nr": nr, "name": name, "auf": ms(auf), "ab": ms(ab)}, text="")
     try:
@@ -1115,16 +1118,22 @@ def wetter_faden(flug):
                     kern.auftraege.append(("audio_mute", "true"))
         if not speicher_pruefen():
             raise kern.Abbruch("Zu wenig Speicherplatz für die Aufnahme. Bitte alte Aufnahmen löschen.")
-        asyncio.run(kern.aufnehmen(ab, lambda t: kern.position(sat, t, f), "Wetter-" + name, berichten, halt, None, f))
+        zweite = next(x for x in modul_wetter.FREQUENZEN.values() if x != f)
+        if shutil.disk_usage(kern.AUFNAHMEN).free / 1e6 < 1000 + 2 * MB_JE_UEBERFLUG:
+            zweite = None                          # der Platz reicht nur für eine Frequenz
+        asyncio.run(kern.aufnehmen(ab, lambda t: kern.position(sat, t, f), "Wetter-" + name, berichten, halt, None, f, zweite=zweite))
         if erg.get("ton"):                         # Ton eines Digitalsignals ist nur Rauschen
             erg["ton"].unlink(missing_ok=True)
         iq = erg.get("iq")
-        if iq:
-            iq.with_suffix(".json").write_text(json.dumps({
-                "satellit": name, "mhz": f / 1e6, "locator": kern.feld(), "beginn_utc_ms": ms(erg["beginn"]),
+        for p, hz in ((iq, f), (erg.get("iq2"), zweite)):
+            if not p:
+                continue
+            iqs.append(p)
+            p.with_suffix(".json").write_text(json.dumps({
+                "satellit": name, "mhz": hz / 1e6, "verlust": erg.get("verlust"), "locator": kern.feld(), "beginn_utc_ms": ms(erg["beginn"]),
                 "max_hoehe": round(float(hoch[1])),
                 "signal_max": max((s for _, s, _ in verlauf if s is not None), default=None)}), encoding="utf-8")
-        else:
+        if not iq:
             wetter_setzen(text="Es kam kein Rohsignal von SDRconnect.")
     except Exception as e:
         traceback.print_exc()
@@ -1142,35 +1151,118 @@ def wetter_faden(flug):
             starten("empfang", wetter_hz() / 1e6 if zuletzt.get("modul") == "wetter" else wetter_vorher)
         except kern.Abbruch as e:
             print("Nach dem Wettersatelliten:", e)
-    if iq:
-        wetter_dekodieren(iq)
+    if iqs:
+        wetter_dekodieren(*iqs, neu=True, aufraeumen=zuletzt.get("wetter_aufraeumen", True))
 
 
-def wetter_dekodieren(datei):
-    """Rohsignal mit SatDump in Bilder wandeln und diese mit ihren Angaben ablegen."""
+def wetter_bildname(stamm_):
+    """Aus «Wetter-METEOR-M2-4_2027-01-03_034412_137900» wird «2027-01-03_0344_Meteor-M2-4»."""
+    m = re.fullmatch(r"Wetter-(.+)_(\d{4}-\d\d-\d\d)_(\d{4})\d\d(_\d+)?", stamm_)
+    return f"{m[2]}_{m[3]}_{m[1].replace('METEOR', 'Meteor')}" if m else stamm_
+
+
+def wetter_bilder(datei, exe, sichern=False):
+    """Dekodiert Rohsignal oder Satellitendaten und legt die Bilder ab. Ergebnis wie modul_wetter.dekodieren().
+
+    sichern: behält die Satellitendaten und prüft, dass daraus wieder dieselben Bilder entstehen («gesichert»)."""
+    stamm_ = re.sub("_(IQ|Daten)$", "", datei.stem)
+    try:
+        info = json.loads(datei.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t2:
+        e = modul_wetter.dekodieren(datei, t, exe)
+        e["gesichert"] = False
+        print("SatDump:", datei.name, e["rahmen"], "Datenrahmen,", len(e["bilder"]), "Bilder,", e["fehler"] or "ohne Fehler")
+        quelle = datei.name
+        if sichern and e["bilder"] and e["daten"]:
+            MIT_BILD.mkdir(exist_ok=True)
+            daten = MIT_BILD / f"{stamm_}_Daten.cadu"
+            shutil.copyfile(e["daten"], daten)
+            daten.with_suffix(".json").write_text(json.dumps(info), encoding="utf-8")
+            neu = modul_wetter.dekodieren(daten, t2, exe)
+            e["gesichert"] = [(p.name, p.read_bytes()) for p, _ in e["bilder"]] == [(p.name, p.read_bytes()) for p, _ in neu["bilder"]]
+            print("Satellitendaten:", daten.name, "ergeben dieselben Bilder" if e["gesichert"] else "ergeben andere Bilder, das Rohsignal bleibt")
+            if e["gesichert"]:
+                quelle = daten.name
+        if e["bilder"]:
+            WETTER.mkdir(exist_ok=True)
+        name = wetter_bildname(stamm_)
+        try:                                       # brachten beide Frequenzen ein Bild, steht die zweite im Namen
+            if json.loads((WETTER / f"{name}_1.json").read_text(encoding="utf-8")).get("mhz") != info.get("mhz"):
+                name += f"_{info['mhz'] * 1000:.0f}"
+        except (OSError, ValueError, KeyError):
+            pass
+        for i, (p, art) in enumerate(e["bilder"], 1):
+            ziel = WETTER / f"{name}_{i}.png"
+            shutil.copyfile(p, ziel)
+            ziel.with_suffix(".json").write_text(json.dumps({**info, "art": art, "titel": p.stem, "rahmen": e["rahmen"], "quelle": quelle}),
+                                                 encoding="utf-8")
+    return e
+
+
+def wetter_ablegen(datei, ordner):
+    """Verschiebt ein Rohsignal samt Begleitdatei in den Ordner für Aufnahmen mit oder ohne Bild."""
+    ordner.mkdir(exist_ok=True)
+    for p in (datei, datei.with_suffix(".json")):
+        if p.is_file() and p.parent != ordner:
+            p.replace(ordner / p.name)
+
+
+def wetter_erfolglos():
+    """Die Rohsignale ohne Bild. Die kleinen Messwert-Dateien zählen nicht."""
+    return sorted(OHNE_BILD.glob("Wetter-*.wav"))
+
+
+def wetter_leeren():
+    """Legt alle Rohsignale ohne Bild in den Papierkorb. Eine laufende Aufnahme liegt in einem anderen Ordner."""
+    if Z["wetter"]["laeuft"] or Z["wetter"]["dekodiert"] or Z["dekodiert"] or Z["phase"] == "aufnahme":
+        raise kern.Abbruch("Gerade wird aufgenommen oder dekodiert. Bitte danach löschen.")
+    dateien = [p for d in wetter_erfolglos() for p in (d, d.with_suffix(".json")) if p.is_file()]
+    if dateien:
+        papierkorb(dateien)
+
+
+def wetter_messen(datei, ordner):
+    """Hält fest, wie stark das Signal war. Das bleibt, auch wenn das Rohsignal danach in den Papierkorb kommt."""
+    try:
+        werte = modul_wetter.messen(datei)
+        info = json.loads(datei.with_suffix(".json").read_text(encoding="utf-8"))
+        print(f"Signal über dem Rauschen: {datei.name}, höchstens {max(werte, default=0):.1f} dB")
+        ordner.mkdir(exist_ok=True)
+        (ordner / f"{datei.stem.removesuffix('_IQ')}_Messwerte.json").write_text(json.dumps({**info, "schritt_s": 10, "db": werte}), encoding="utf-8")
+    except Exception as e:
+        print("Messwerte:", repr(e))
+
+
+def wetter_dekodieren(*dateien, neu=False, aufraeumen=False):
+    """Rohsignal mit SatDump in Bilder wandeln und diese mit ihren Angaben ablegen.
+
+    neu: gleich nach der Aufnahme, dann wird gemessen und in die Ordner «mit Bild» und «ohne Bild» abgelegt.
+    aufraeumen: in den Einstellungen abschaltbar. Das Rohsignal kommt in den Papierkorb, wenn kein Bild darin ist oder wenn die
+    Satellitendaten nachweislich dieselben Bilder ergeben. Lief SatDump nicht sauber durch, bleibt es."""
     wetter_setzen(dekodiert=True, text="SatDump dekodiert das Bild ...")
     text = ""
     try:
         exe = satdump()
         if not exe:
             text = "SatDump fehlt. Das Rohsignal ist gespeichert und lässt sich später dekodieren."
+            for d in dateien if neu else ():
+                wetter_ablegen(d, OHNE_BILD)
             return
-        try:
-            info = json.loads(datei.with_suffix(".json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            info = {}
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
-            e = modul_wetter.dekodieren(datei, t, exe)
-            print("SatDump:", e["rahmen"], "Datenrahmen,", len(e["bilder"]), "Bilder,", e["fehler"] or "ohne Fehler")
-            if e["bilder"]:
-                WETTER.mkdir(exist_ok=True)
-            for i, (p, art) in enumerate(e["bilder"], 1):
-                ziel = WETTER / f"{datei.stem.removesuffix('_IQ')}_{i}.png"
-                shutil.copyfile(p, ziel)
-                ziel.with_suffix(".json").write_text(json.dumps({**info, "art": art, "titel": p.stem, "rahmen": e["rahmen"], "quelle": datei.name}),
-                                                     encoding="utf-8")
-        n = len(e["bilder"])
-        text = f"Fertig: {n} Bilder" if n else e["fehler"] or "Kein Bild, das Signal war zu schwach"
+        ergebnisse = [(d, wetter_bilder(d, exe, aufraeumen)) for d in dateien]
+        n = sum(len(e["bilder"]) for _, e in ergebnisse)
+        text = f"Fertig: {n} Bilder" if n else max(ergebnisse, key=lambda x: x[1]["rahmen"])[1]["fehler"] or "Kein Bild, das Signal war zu schwach"
+        weg = [d for d, e in ergebnisse if (e["gesichert"] if e["bilder"] else e["sauber"])] if aufraeumen else []
+        for d, e in ergebnisse:
+            ordner = MIT_BILD if e["bilder"] else OHNE_BILD
+            if neu:
+                wetter_messen(d, ordner)
+            if d not in weg and (neu or d.parent in (MIT_BILD, OHNE_BILD)):
+                wetter_ablegen(d, ordner)
+        if weg:
+            print("In den Papierkorb:", *(d.name for d in weg))
+            papierkorb([p for d in weg for p in (d, d.with_suffix(".json")) if p.is_file()])
     except Exception as e:
         traceback.print_exc()
         text = f"Dekodieren fehlgeschlagen: {e}"
@@ -1180,13 +1272,13 @@ def wetter_dekodieren(datei):
 
 def wetter_liste():
     aus = []
-    for p in sorted(WETTER.glob("*.png"), key=lambda p: p.name.split("_", 1)[1], reverse=True)[:60] if WETTER.exists() else ():
+    for p in sorted(WETTER.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[:60]:
         try:
             info = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             info = {}
         aus.append({**info, "datei": p.name, "aufnahme": p.stem.rsplit("_", 1)[0]})
-    aus.sort(key=lambda b: (b["aufnahme"].split("_", 1)[1], -int(re.sub(r"\D", "", b["datei"].rsplit("_", 1)[1]) or 0)), reverse=True)
+    aus.sort(key=lambda b: (b.get("beginn_utc_ms") or 0, b["aufnahme"], -int(re.sub(r"\D", "", b["datei"].rsplit("_", 1)[1]) or 0)), reverse=True)
     return aus
 
 
@@ -1214,7 +1306,7 @@ def wetter_stand(w):
                   "richtung": kern.richtung(f[3][2]), "ab": ms(f[4]), "frei": (wetter_sicht.get(ms(f[2])) or [None])[0],
                   "iss": modul_wetter.stoert(f[2], f[4], iss), "an": wetter_marke(f) in reihe}
                  for f in wetter_fluege if f[4] > kern.jetzt()]
-    return {**w, "fluege": liste, "lage": wetter_lagen(), "alle": alle, "satdump": bool(satdump()), "mhz": wetter_hz() / 1e6}
+    return {**w, "fluege": liste, "lage": wetter_lagen(), "alle": alle, "erfolglos": [len(w_ohne := wetter_erfolglos()), round(sum(p.stat().st_size for p in w_ohne if p.exists()) / 1e6)], "aufraeumen": zuletzt.get("wetter_aufraeumen", True), "satdump": bool(satdump()), "mhz": wetter_hz() / 1e6}
 
 
 # ------------------------------------------------------------------ Aufnahme
@@ -1890,7 +1982,7 @@ def aufnahmen_liste():
     kern.AUFNAHMEN.mkdir(exist_ok=True)
     bilder = bilder_je_aufnahme()
     d = [p for p in kern.AUFNAHMEN.glob("*.wav") if not p.stem.endswith("_IQ") or not p.stem.endswith("_letzte_IQ")
-         and not any(p.with_name(p.name[:-6] + e).exists() for e in ("Ton.wav", "IQ-Ton.wav"))]
+         and not any(p.with_name(p.name[:-6] + e).exists() for e in ("Ton.wav", "IQ-Ton.wav"))] + [p for o in (MIT_BILD, OHNE_BILD) for p in (*o.glob("Wetter-*.wav"), *o.glob("Wetter-*.cadu"))]
     return [{"datei": p.name, "mb": round(p.stat().st_size / 1e6, 1),
              "roh": p.stem.endswith("_IQ"), "teile": [{"datei": t.name, "mb": round(t.stat().st_size / 1e6, 1)} for t in teile(p)],
              "bilder": bilder.get(stamm(p.name), [])}
@@ -1930,10 +2022,16 @@ def papierkorb(dateien):
         print("Papierkorb:", fehler, bool(a.abgebrochen))
 
 
+def aufnahme_finden(name):
+    """Die Datei aus einem der drei Ordner mit Aufnahmen."""
+    ordner = next((o for o in (MIT_BILD, OHNE_BILD) if name and re.fullmatch(r"[\w .()\-]+", name) and (o / name).is_file()), kern.AUFNAHMEN)
+    return sicher(ordner, name)
+
+
 def aufnahmen_loeschen(namen, bilder=()):
-    ton, bild = [sicher(kern.AUFNAHMEN, str(n)) for n in namen], [sicher(BILDER, str(n)) for n in bilder]
+    ton, bild = [aufnahme_finden(str(n)) for n in namen], [sicher(BILDER, str(n)) for n in bilder]
     pfade = ton + bild
-    if not pfade or any(p.suffix.lower() != ".wav" for p in ton) or any(p.suffix.lower() != ".png" for p in bild):
+    if not pfade or any(p.suffix.lower() not in (".wav", ".cadu") for p in ton) or any(p.suffix.lower() != ".png" for p in bild):
         raise kern.Abbruch("Datei nicht gefunden.")
     with sperre:
         if Z["phase"] in ("aufnahme", "test", "dekodieren") or Z["dekodiert"]:
@@ -2496,6 +2594,10 @@ def befehl(name, d):
         utc = [dt.datetime.fromtimestamp(x / 1000, dt.timezone.utc).isoformat() for x in (von, bis)]
         ZEITRAUM.write_text(json.dumps({"von": utc[0], "bis": utc[1]}), encoding="utf-8")
         sstv[:] = [von, bis]
+    elif name == "wetter_leeren":
+        wetter_leeren()
+    elif name == "wetter_aufraeumen":
+        zuletzt_merken(wetter_aufraeumen=bool(d.get("an")))
     elif name == "update_auto":
         setze(update_auto=bool(d.get("an")))
         zuletzt_merken(update_auto=Z["update_auto"])
@@ -2539,7 +2641,7 @@ def befehl(name, d):
     elif name == "dekodieren":
         if Z["dekodiert"]:
             raise kern.Abbruch("Es wird schon dekodiert.")
-        datei = sicher(kern.AUFNAHMEN, str(d["datei"]))
+        datei = aufnahme_finden(str(d["datei"]))
         wetter = datei.name.startswith("Wetter-")
         flug = wetter_plan
         if wetter and (Z["wetter"]["laeuft"] or Z["wetter"]["dekodiert"] or flug and (flug[2] - kern.jetzt()).total_seconds() < 1200):
@@ -2879,7 +2981,7 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan", "wetter_aufraeumen") if k in alt})
         if alt.get("auto_pause"):                  # 1.11.4: beide Filter aus, die automatische Aufnahme machte nur Pause
             zuletzt.update(zeitplan="sstv,wetter", alle=iss_wahl(), wetter_alle=bool(satdump()))
         if "zeitplan" not in alt and auto_an():    # bis 1.11.2 gab es dafür zwei Schalter

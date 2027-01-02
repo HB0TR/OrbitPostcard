@@ -13,6 +13,8 @@ import urllib.request
 import wave
 from pathlib import Path
 
+import numpy as np
+
 import iss_kern as kern
 
 FREQUENZ_HZ = 137_900_000
@@ -106,16 +108,22 @@ def satdump_finden(pfad=None):
 
 
 def dekodieren(iq_datei, ziel, satdump, melden=lambda art, wert: None, frist=900):
-    """Macht aus dem Rohsignal Bilder. Ergebnis: {"satellit", "rahmen", "bilder": [(Datei, Art)], "fehler"}.
+    """Macht aus dem Rohsignal oder den Satellitendaten (.cadu) Bilder.
+
+    Ergebnis: {"satellit", "rahmen", "bilder": [(Datei, Art)], "fehler", "sauber", "daten"}. sauber: SatDump lief bis zum Ende.
+    daten: die entschlüsselten Satellitendaten, aus ihnen entstehen dieselben Bilder nochmals.
 
     SatDump kann nach dem Speichern der Bilder noch abstürzen, darum zählt, was im Ordner liegt, nicht der Rückgabewert.
     """
     iq_datei, ziel = Path(iq_datei).resolve(), Path(ziel).resolve()
     ziel.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(iq_datei)) as w:
-        rate = w.getframerate()                     # gemessene Rate, steht nach der Aufnahme im Dateikopf
-    befehl = [str(satdump), PIPELINE, "baseband", str(iq_datei), str(ziel), "--samplerate", str(rate),
-              "--baseband_format", "cs16", "--freq_shift", str(-ABLAGE_HZ), "--fill_missing"]
+    if iq_datei.suffix == ".cadu":
+        befehl = [str(satdump), PIPELINE, "cadu", str(iq_datei), str(ziel), "--fill_missing"]
+    else:
+        with wave.open(str(iq_datei)) as w:
+            rate = w.getframerate()                 # gemessene Rate, steht nach der Aufnahme im Dateikopf
+        befehl = [str(satdump), PIPELINE, "baseband", str(iq_datei), str(ziel), "--samplerate", str(rate),
+                  "--baseband_format", "cs16", "--freq_shift", str(-ABLAGE_HZ), "--fill_missing"]
     extra = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == "nt" else {}
     melden("status", "SatDump dekodiert das Bild ...")
     fehler = None
@@ -129,7 +137,8 @@ def dekodieren(iq_datei, ziel, satdump, melden=lambda art, wert: None, frist=900
             fehler = "SatDump wurde nach zu langer Zeit beendet"
         except OSError as e:
             fehler = f"SatDump startet nicht: {e}"
-    cadu = ziel / (PIPELINE + ".cadu")
+    sauber = fehler is None
+    cadu = iq_datei if iq_datei.suffix == ".cadu" else ziel / (PIPELINE + ".cadu")
     rahmen = cadu.stat().st_size // 1024 if cadu.exists() else 0
     ordner = ziel / "MSU-MR"
     bilder = [(ordner / n, art) for n, art in BILDER if (ordner / n).exists() and (ordner / n).stat().st_size > 1000]
@@ -141,4 +150,22 @@ def dekodieren(iq_datei, ziel, satdump, melden=lambda art, wert: None, frist=900
         sat = None                              # SatDump schreibt sonst «Unknown Meteor»
     if not bilder and not fehler:
         fehler = "Kein Bild, das Signal war zu schwach" if not rahmen else "Zu wenig Daten für ein Bild"
-    return {"satellit": re.sub(r"[^\w .-]", "", sat) if sat else None, "rahmen": rahmen, "bilder": bilder, "fehler": fehler}
+    return {"satellit": re.sub(r"[^\w .-]", "", sat) if sat else None, "rahmen": rahmen, "bilder": bilder, "fehler": fehler,
+            "sauber": sauber, "daten": cadu if rahmen else None}
+
+
+def messen(iq_datei, schritt_s=10):
+    """Wie stark das Signal über dem Rauschen daneben liegt, in dB je schritt_s Sekunden. Störspitzen zählen nicht (Median)."""
+    aus = []
+    with wave.open(str(iq_datei)) as w:
+        rate, n = w.getframerate(), 2048
+        f = np.fft.fftshift(np.fft.fftfreq(n, 1 / rate))
+        innen, aussen = abs(f - ABLAGE_HZ) < 30_000, (f < -25_000) & (f > -110_000)
+        fenster = np.hanning(n).astype(np.float32)
+        for i in range(0, w.getnframes() - rate, schritt_s * rate):
+            w.setpos(i)                             # eine Sekunde genügt je Messpunkt
+            d = np.frombuffer(w.readframes(rate), "<i2").astype(np.float32).view(np.complex64)
+            p = (abs(np.fft.fft(d[:len(d) // n * n].reshape(-1, n) * fenster, axis=1)) ** 2).mean(axis=0)
+            p = np.fft.fftshift(p)
+            aus.append(round(float(10 * np.log10((np.median(p[innen]) + 1e-9) / (np.median(p[aussen]) + 1e-9))), 2))
+    return aus
