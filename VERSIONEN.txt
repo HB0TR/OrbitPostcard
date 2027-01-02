@@ -3,6 +3,13 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.11.2   02.01.2027
+  - Ein gemeinsamer Zeitplan: Die mittlere Spalte ist in SSTV und WetterSAT gleich und zeigt alle Ueberfluege der ISS
+    und der Wettersatelliten nach Zeit, mit einem Countdown. Ein Klick zeigt die Bahn und wechselt wenn noetig das Modul
+  - "Automatische Aufnahme einschalten" gilt fuer alle Ueberfluege, auch nach einem Neustart. Die ISS hat weiter Vorrang.
+    Unter "Einstellungen" lassen sich ISS und Wettersatelliten einzeln schalten
+  - Piktogramm fuer die Wettersatelliten in der Liste und am Himmel
+
 1.11.1   02.01.2027
   - Das Modul heisst jetzt "WetterSAT" und steht gleich neben SSTV. Aufbau wie bei SSTV: links der Himmel mit der Bahn
     des Satelliten, in der Mitte die Ueberfluege, rechts der Empfang, unten rechts das Bild. Ein Klick oeffnet es gross

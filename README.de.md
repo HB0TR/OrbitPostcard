@@ -19,7 +19,7 @@
 
 *Beispielstandort Innsbruck, mit Testbild.*
 
-> **Stand:** 1.11.1. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme. Die Seiten «Startprüfung» und «Log» sind am RSP2 unter Windows geprüft, ebenso das Aus- und Einstecken des SDRplay beim Mithören. Mitten in einer Aufnahme ist es bisher nur mit einem nachgebildeten SDRconnect geprüft. Das Modul Wetter ist neu und bisher nur simuliert geprüft: mit einem nachgebildeten SDRconnect und einem Signal aus echten Datenrahmen von Meteor-M2-4, dekodiert mit SatDump 1.2.2 unter Linux. Einen Satelliten hat es noch nicht selbst empfangen.
+> **Stand:** 1.11.2. Seit 1.0.0 sind Bilder direkt von der ISS empfangen (1. Januar 2027, 437,550 MHz, Robot 36). Eine ältere Version liegt als [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9) bereit. Der Empfang mit SDRconnect ist an echter Hardware geprüft (RSP2, SDRconnect 1.0.12, Windows), APRS auch mit echten Stationen auf 144,800 MHz, ADS-B mit echten Flugzeugen. SSTV ist mit einem echten ISS-Überflug geprüft, aufgenommen mit der Testversion 0.17.4: zwei vollständige Bilder, keine Lücken in der Aufnahme. Die Seiten «Startprüfung» und «Log» sind am RSP2 unter Windows geprüft, ebenso das Aus- und Einstecken des SDRplay beim Mithören. Mitten in einer Aufnahme ist es bisher nur mit einem nachgebildeten SDRconnect geprüft. Das Modul Wetter ist neu und bisher nur simuliert geprüft: mit einem nachgebildeten SDRconnect und einem Signal aus echten Datenrahmen von Meteor-M2-4, dekodiert mit SatDump 1.2.2 unter Linux. Einen Satelliten hat es noch nicht selbst empfangen.
 
 ## Module
 
@@ -28,7 +28,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 - **SSTV:** Bilder der ISS, mit Countdown, Himmelskarte und automatischer Aufnahme
 - **APRS:** Datenfunk der ISS (437,825 MHz) und der Stationen am Boden (144,800 MHz), umschaltbar, mit Karte und iGate
 - **ADS-B:** Flugzeuge auf 1090 MHz, mit Karte, Liste, CSV und Wasserfall. Ein Klick auf ein Flugzeug holt Typ, Kennzeichen und übliche Strecke. Wenn du willst, gibt das Programm die empfangenen Daten an das offene Netzwerk adsb.lol weiter.
-- **WetterSAT** (neu, im Versuch): Bilder der Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz, mit Liste der Überflüge, Pegel, Wasserfall, Verstärkung und Aufnahme auf Klick. Das Dekodieren macht das separate, kostenlose Programm [SatDump](https://github.com/SatDump/SatDump). Eine ISS-Aufnahme hat immer Vorrang.
+- **WetterSAT** (neu, im Versuch): Bilder der Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz, mit einem gemeinsamen Zeitplan für ISS und Wettersatelliten, Pegel, Wasserfall, Verstärkung und automatischer Aufnahme aller Überflüge. Das Dekodieren macht das separate, kostenlose Programm [SatDump](https://github.com/SatDump/SatDump). Eine ISS-Aufnahme hat immer Vorrang.
 
 ![Modul ADS-B mit simulierten Flugzeugen](docs/adsb-de.png)
 
@@ -80,7 +80,7 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 3. Fehlt SDRconnect, steht das sofort oben im Fenster. **SDRconnect installieren** holt es mit winget von sdrplay.com, Lizenz und Installation bestätigst du selbst. Es geht auch über die Download-Seite. Liegt SDRconnect an einem ungewöhnlichen Ort, zeig dem Programm die Datei `SDRconnect.exe`.
 4. Unter **Einstellungen** deinen Home-Standort auf der Karte wählen oder den Locator eingeben, zum Beispiel `JO62QM`. Bei einem genauen Punkt fragt das Programm danach, ob es das Bergprofil berechnen soll. Mit «Ja, berechnen» zeigt die Himmelskarte die Berge.
 5. Unter **Einstellungen** SSTV-Frequenz und Zeitraum prüfen, beides gilt auch für die Aufnahme. Die Termine stehen bei [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
-6. Überflug auswählen und **Automatische Aufnahme einschalten**.
+6. **Automatische Aufnahme einschalten**. Sie nimmt alle Überflüge der ISS auf, und mit SatDump auch die der Wettersatelliten.
 
 Alles Weitere steht im Programm unter **Anleitung**.
 

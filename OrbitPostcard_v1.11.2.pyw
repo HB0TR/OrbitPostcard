@@ -55,7 +55,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.11.1"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.11.2"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -905,6 +905,7 @@ def sstv_hz():
 wetter_fluege, wetter_sicht, wetter_zeit = [], {}, 0.0
 wetter_sats, wetter_lage, wetter_lage_zeit = {}, {}, 0.0
 wetter_plan = None                                 # (Nummer, Name, auf, hoch, ab) des gewählten Überflugs
+wetter_aus = set()                                 # Überflüge, die die automatische Aufnahme auslässt, weil sie schon begonnen haben
 wetter_vorher = None                               # was vor der Aufnahme lief: Frequenz in MHz oder "adsb"
 satdump_da = (None, -1e9)
 
@@ -920,7 +921,38 @@ def wetter_hz():
 
 
 def wetter_aktiv():
-    return bool(wetter_plan or Z["wetter"]["laeuft"] or Z["wetter"]["dekodiert"])
+    return bool(wetter_plan or zuletzt.get("wetter_alle") or Z["wetter"]["laeuft"] or Z["wetter"]["dekodiert"])
+
+
+def wetter_marke(flug):
+    """Kennung eines Überflugs. Neu gerechnete Zeiten weichen um Sekunden ab, die Umlaufnummer seit 1970 nicht."""
+    return flug[0], round(flug[3][0].timestamp() / 1800)
+
+
+def wetter_reihe():
+    """Was die automatische Aufnahme nimmt: alles ausser schon Begonnenem und dem, was der ISS in die Quere käme.
+
+    Überschneiden sich zwei Satelliten, gilt der höhere Überflug."""
+    iss = iss_geplant()
+    with sperre:
+        liste = [f for f in wetter_fluege if (f[4] - kern.jetzt()).total_seconds() > 120]
+    liste = [f for f in liste if wetter_marke(f) not in wetter_aus and not modul_wetter.stoert(f[2], f[4], iss)]
+    genommen = []
+    for f in sorted(liste, key=lambda f: -float(f[3][1])):
+        if not modul_wetter.stoert(f[2], f[4], [(g[2], g[3], g[4]) for g in genommen], 60):
+            genommen.append(f)
+    return sorted(genommen, key=lambda f: f[2])
+
+
+def wetter_alle(an):
+    """Schaltet die automatische Aufnahme aller Überflüge ein oder aus. Eine laufende Aufnahme geht zu Ende."""
+    wetter_aus.clear()
+    laeuft = Z["wetter"]["laeuft"]
+    if laeuft:
+        wetter_aus.update(wetter_marke(f) for f in wetter_fluege if f[0] == laeuft["nr"] and abs(ms(f[2]) - laeuft["auf"]) < 180_000)
+    zuletzt_merken(wetter_alle=bool(an))
+    wetter_planen(None)
+    print("Automatische Aufnahme der Wettersatelliten", "ein" if an else "aus")
 
 
 def satdump():
@@ -970,7 +1002,7 @@ def wetter_planen(flug):
 
 
 def wetter_stoppen():
-    if Z["wetter"]["laeuft"]:
+    if Z["wetter"]["laeuft"]:                      # beginnt nicht gleich nochmals, steht schon in wetter_aus
         stopp.set()
     wetter_planen(None)
 
@@ -994,6 +1026,12 @@ def wetter_waechter():
                 except (kern.Abbruch, KeyError, TypeError, ValueError) as e:
                     print("Wettersatellit:", e)
                     zuletzt_merken(wetter=None)
+            if zuletzt.get("wetter_alle") and not Z["wetter"]["laeuft"]:
+                flug = next(iter(wetter_reihe()), None)
+                if flug and (not wetter_plan or wetter_marke(flug) != wetter_marke(wetter_plan)):
+                    text = Z["wetter"]["text"]     # das Ergebnis des letzten Überflugs bleibt stehen
+                    wetter_planen(flug)
+                    wetter_setzen(text=text)
             flug = wetter_plan
             if not flug:
                 continue
@@ -1014,6 +1052,7 @@ def wetter_waechter():
                 continue
             wetter_vorher = ("adsb" if adsb_an() else Z["frequenz"]) if Z["phase"] == "empfang" else None
             starten("empfang", flug)
+            wetter_aus.add(wetter_marke(flug))
             wetter_planen_ende()
         except Exception as e:
             print("Wettersatellit:", repr(e))
@@ -1140,11 +1179,15 @@ def wetter_lagen():
 
 
 def wetter_stand(w):
+    alle = bool(zuletzt.get("wetter_alle"))
+    iss = iss_geplant() if alle else []
+    reihe = {wetter_marke(f) for f in wetter_reihe()} if alle else ()
     with sperre:
         liste = [{"nr": f[0], "name": f[1], "auf": ms(f[2]), "hoch": ms(f[3][0]), "max": round(float(f[3][1])),
-                  "richtung": kern.richtung(f[3][2]), "ab": ms(f[4]), "frei": (wetter_sicht.get(ms(f[2])) or [None])[0]}
+                  "richtung": kern.richtung(f[3][2]), "ab": ms(f[4]), "frei": (wetter_sicht.get(ms(f[2])) or [None])[0],
+                  "iss": modul_wetter.stoert(f[2], f[4], iss), "an": wetter_marke(f) in reihe}
                  for f in wetter_fluege if f[4] > kern.jetzt()]
-    return {**w, "fluege": liste, "lage": wetter_lagen(), "satdump": bool(satdump()), "mhz": wetter_hz() / 1e6}
+    return {**w, "fluege": liste, "lage": wetter_lagen(), "alle": alle, "satdump": bool(satdump()), "mhz": wetter_hz() / 1e6}
 
 
 # ------------------------------------------------------------------ Aufnahme
@@ -2277,7 +2320,7 @@ def befehl(name, d):
         try:
             starten("empfang", mhz)
         except kern.Abbruch:
-            if not Z["wetter"]["laeuft"]:          # die Wetteraufnahme begann im selben Moment: kein Grund zur Meldung
+            if not Z["wetter"]["laeuft"] and Z["phase"] not in ("wartet", "aufnahme"):      # eine Aufnahme begann im selben Moment: kein Grund zur Meldung
                 raise
     elif name == "senden":
         adsblol.schalten(bool(d.get("an")), bool(d.get("ja")))
@@ -2348,7 +2391,7 @@ def befehl(name, d):
         threading.Thread(target=filme_ordnen, args=(str(d["name"]),), daemon=True).start()
     elif name == "alle":
         wahl = d.get("wahl") if d.get("wahl") in ("sstv", "alle") else None
-        zuletzt_merken(alle=wahl)
+        zuletzt_merken(alle=wahl, **({"alle_wahl": wahl} if wahl else {}))
         setze(warnung=None)
         if wahl:
             heute = [f for f in fluege if f[0] < kern.jetzt() + dt.timedelta(hours=24)
@@ -2363,6 +2406,14 @@ def befehl(name, d):
             else:
                 setze(status=wartetext())
         weck.set()
+    elif name == "auto":                           # der grosse Knopf: ISS und Wettersatelliten zusammen
+        if d.get("an"):
+            befehl("alle", {"wahl": zuletzt.get("alle") or zuletzt.get("alle_wahl") or "alle"})
+            if satdump():                          # ohne SatDump gibt es kein Bild, nur grosse Dateien
+                wetter_alle(True)
+        else:
+            wetter_alle(False)
+            befehl("ausschalten", {})
     elif name == "ausschalten" and Z["phase"] != "wartet":       # die Aufnahme, der Empfang läuft weiter
         zuletzt_merken(alle=None)
         if plan:
@@ -2455,11 +2506,14 @@ def befehl(name, d):
             raise kern.Abbruch("Es wird schon dekodiert.")
         datei = sicher(kern.AUFNAHMEN, str(d["datei"]))
         wetter = datei.name.startswith("Wetter-")
-        if wetter and wetter_aktiv():
+        flug = wetter_plan
+        if wetter and (Z["wetter"]["laeuft"] or Z["wetter"]["dekodiert"] or flug and (flug[2] - kern.jetzt()).total_seconds() < 1200):
             raise kern.Abbruch("Es wird schon dekodiert oder gleich aufgenommen.")
         threading.Thread(target=wetter_dekodieren if wetter else dekodieren, args=(datei,), daemon=True).start()
     elif name == "wetter":
         wetter_planen(wetter_finden(str(d["nr"]), int(d["auf"])) if d.get("auf") else None)
+    elif name == "wetter_alle":
+        wetter_alle(bool(d.get("an")))
     elif name == "wetter_stopp":
         wetter_stoppen()
     elif name == "wetter_loeschen":
@@ -2790,7 +2844,7 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
               update_auto=bool(zuletzt.get("update_auto", True)),
               sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))

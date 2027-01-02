@@ -19,7 +19,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.11.1. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect. The Weather module is new: so far it has only been checked with a simulated SDRconnect and a signal rebuilt from real Meteor-M2-4 data frames, decoded with SatDump 1.2.2 under Linux. It has not received a satellite itself yet.
+> **Status:** 1.11.2. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect. The Weather module is new: so far it has only been checked with a simulated SDRconnect and a signal rebuilt from real Meteor-M2-4 data frames, decoded with SatDump 1.2.2 under Linux. It has not received a satellite itself yet.
 
 ## Modules
 
@@ -28,7 +28,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - **SSTV:** images from the ISS, with countdown, sky map and automatic recording
 - **APRS:** packet radio from the ISS (437.825 MHz) and from ground stations (144.800 MHz), switchable, with a map and an iGate
 - **ADS-B:** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
-- **WeatherSAT** (new, experimental): images from the weather satellites Meteor-M2-3 and M2-4 on 137.9 MHz, with pass list, signal meter, waterfall, gain control and recording at a click. The separate free program [SatDump](https://github.com/SatDump/SatDump) decodes them. An ISS recording always has priority.
+- **WeatherSAT** (new, experimental): images from the weather satellites Meteor-M2-3 and M2-4 on 137.9 MHz, with one shared schedule for the ISS and the weather satellites, signal meter, waterfall, gain control and automatic recording of every pass. The separate free program [SatDump](https://github.com/SatDump/SatDump) decodes them. An ISS recording always has priority.
 
 ![ADS-B module with simulated aircraft](docs/adsb-en.png)
 
@@ -80,7 +80,7 @@ Choose the module at the top of the window. It remembers your last settings.
 3. If SDRconnect is missing, the top of the window says so right away. **Install SDRconnect** fetches it from sdrplay.com with winget, you confirm the licence and the installation yourself. The download page works too. If SDRconnect is in an unusual place, show the program the file `SDRconnect.exe`.
 4. Under **Settings**, choose your home location on the map or enter your grid locator, for example `JO62QM`. If you chose an exact point, the program then asks whether to calculate the terrain profile. Choose “Yes, calculate” to see the mountains on the sky map.
 5. Check the SSTV frequency and period there too, both also apply to recording. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
-6. Pick a pass and click **Enable automatic recording**.
+6. Click **Enable automatic recording**. It records every ISS pass and, with SatDump installed, every weather satellite pass.
 
 For a desktop shortcut with the OrbitPostcard icon, open **Settings**, scroll to **Program** at the bottom and click **Create desktop shortcut**. A shortcut from an older version gets the new icon the same way.
 
