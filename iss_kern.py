@@ -337,7 +337,7 @@ class Wecken:
 
     def fehlt(self, geraete):
         """Kein Empfänger in der Liste. Kurz nach dem Start von SDRconnect ist das normal, es sucht noch."""
-        return geraete is not None and all(not n.strip() or re.search(r"\bIQ\b|File|Datei", n, re.I) for n in geraete.split(","))
+        return geraete is not None and all(not n.strip() or re.search(r"\bIQ\b|File|Refreshing", n, re.I) for n in geraete.split(","))
 
     def waehlen(self, geraete, aktiv):
         """Name des SDRplay, wenn er da ist, aber gerade ein anderes Gerät gewählt ist."""
@@ -435,7 +435,11 @@ class SDR:
         frei = str(await self.lesen("can_control")).lower()
         geraete, aktiv = wecken.geraete, None
         if frei != "true":
-            geraete = await self.lesen("valid_devices", 1.5)
+            for _ in range(20):                        # SDRconnect sucht nach dem Start einige Sekunden lang
+                geraete = await self.lesen("valid_devices", 1.5)
+                if "Refreshing" not in (geraete or ""):
+                    break
+                await asyncio.sleep(1)
             aktiv = await self.lesen("active_device", 1.5)
             wecken.notieren(geraete, aktiv, frei)
         darf = wecken.darf(geraete)
