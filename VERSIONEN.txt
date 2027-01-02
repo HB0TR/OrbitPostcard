@@ -3,6 +3,9 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.11.4   02.01.2027
+  - Ist der Ton stumm, bleibt die Lautstaerke in Prozent neben dem Lautsprecher stehen
+
 1.11.3   02.01.2027
   - SSTV und WetterSAT sind eine Seite. Ueber dem Zeitplan blenden zwei Filter, SSTV und WetterSAT, die Ueberfluege
     der ISS und der Wettersatelliten ein oder aus
