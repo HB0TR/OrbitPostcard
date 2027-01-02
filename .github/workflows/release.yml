@@ -1,0 +1,107 @@
+# Prüft jede Fassung unter Windows. Auf main legt es danach den Release-Eintrag mit Download an, aber nur, wenn es
+# .github/release/<Version>.md gibt und diese Version noch nicht veröffentlicht ist. Siehe .github/release/LIESMICH.md
+name: Windows test and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.paket.outputs.version }}
+      freigabe: ${{ steps.paket.outputs.freigabe }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check version numbers and build the download
+        id: paket
+        run: python3 .github/pruefung/paket.py paket
+      - name: Fetch the version published last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          echo "Last release: $tag"
+          git archive --format=zip --prefix=bisher/ -o paket/bisher.zip "$tag"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paket
+          path: paket
+          retention-days: 14
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    env:
+      PY_PYTHON3: ${{ matrix.python }}   # diese Fassung nimmt «py -3», auch in Start_OrbitPostcard.bat
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: paket
+          path: paket
+      - name: Unpack the download like a user
+        shell: pwsh
+        run: |
+          Expand-Archive paket/OrbitPostcard.zip "$env:RUNNER_TEMP/neu"
+          Expand-Archive paket/bisher.zip "$env:RUNNER_TEMP/alt"
+          py -3 -VV
+      - name: First start with Start_OrbitPostcard.bat, without SDRconnect
+        shell: pwsh
+        run: py -3 .github/pruefung/start.py "$env:RUNNER_TEMP/neu/OrbitPostcard" bilder
+      - name: Decoders and "Update now" from the last release
+        shell: pwsh
+        run: py -3 .github/pruefung/bausteine.py "$env:RUNNER_TEMP/neu/OrbitPostcard" paket/update.zip "$env:RUNNER_TEMP/alt/bisher"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fenster-${{ matrix.python }}
+          path: bilder
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    needs: [package, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.outputs.freigabe == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: paket
+          path: paket
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already published, nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release create "v$VERSION" paket/OrbitPostcard.zip --target "$GITHUB_SHA" \
+            --title "OrbitPostcard $VERSION" --notes-file paket/release.md --latest
+          echo "Published v$VERSION." >> "$GITHUB_STEP_SUMMARY"
