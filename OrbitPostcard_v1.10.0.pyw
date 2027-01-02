@@ -1619,7 +1619,9 @@ def desktop_symbol():
     q = lambda t: "'" + str(t).replace("'", "''") + "'"
     pyw = Path(sys.executable).with_name("pythonw.exe")
     starter = chr(34) + str(ORDNER / "OrbitPostcard.pyw") + chr(34)
-    bild = sdr_suche.finden() or pyw
+    bild = ORDNER / "OrbitPostcard.ico"
+    if not bild.exists():
+        bild = pyw
     skript = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
               "[IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'OrbitPostcard.lnk'));"
               f"$s.TargetPath={q(pyw)};$s.Arguments={q(starter)};"
@@ -2299,6 +2301,8 @@ class Seite(BaseHTTPRequestHandler):
                 self.antwort(adsblol.verlauf())
             elif u.path == "/api/listen":
                 self.antwort({"bilder": bilder_liste(), "videos": videos_liste(), "aufnahmen": aufnahmen_liste(), "angaben": angaben()})
+            elif u.path in ("/OrbitPostcard.ico", "/favicon.ico"):
+                self.antwort((ORDNER / "OrbitPostcard.ico").read_bytes(), "image/x-icon")
             elif u.path == "/sprache.js":
                 self.antwort((ORDNER / "sprache.js").read_bytes(), "text/javascript; charset=utf-8")
             elif u.path == "/live.png" and live_png:

@@ -51,7 +51,8 @@ const EN={
 "prüft 40 Sekunden lang Empfänger und Aufnahme. Ohne ISS gibt es nur Rauschen und kein Bild.":"checks the receiver and recording for 40 seconds. Without the ISS there is only noise and no image.",
 "Bild-Vorführung:":"Image demo:","zeigt, wie ein Bild live entsteht. Es ist ein gezeichnetes Testbild, kein Bild der ISS. Der Ton dazu stammt von einem fremden Programm (PySSTV) und hat das gleiche Format wie bei der ISS: Robot 36.":"shows how an image builds up live. It is a drawn test picture, not an image from the ISS. The audio was made with a separate program (PySSTV) in the same format the ISS uses: Robot 36.",
 "Programm":"Program","Symbol auf Desktop anlegen":"Create desktop shortcut","Piepton vor dem Aufgang":"Beep before the pass starts",
-"Das Symbol auf dem Desktop startet dieses Programm mit einem Doppelklick. Einmal anlegen genügt.":"The desktop shortcut starts this program with a double-click. You only need to create it once.",
+"Der Knopf steht ganz unten unter «Einstellungen» bei «Programm». Er legt das Startsymbol von OrbitPostcard auf den Desktop, ein altes Symbol bekommt dabei das neue Bild.":"The button is at the very bottom of “Settings”, under “Program”. It puts the OrbitPostcard icon on your desktop, and an old shortcut gets the new icon.",
+"Das Symbol auf dem Desktop startet dieses Programm mit einem Doppelklick. Einmal anlegen genügt. Hast du noch ein altes Symbol, klick hier, dann bekommt es das neue Bild.":"The desktop shortcut starts this program with a double-click. You only need to create it once. If you still have an old shortcut, click here to give it the new icon.",
 // Anleitung
 "Vor dem Überflug":"Before the pass",
 "SDRplay und Antenne anschliessen, dann das Programm starten. SDRconnect öffnet sich von selbst und bleibt minimiert.":"Connect the SDRplay and the antenna, then start the program. SDRconnect opens by itself and stays minimized.",

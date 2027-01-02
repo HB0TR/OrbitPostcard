@@ -1,4 +1,4 @@
-# OrbitPostcard
+# <img src="docs/icon.svg" width="48" alt=""> OrbitPostcard
 
 **English** | [Deutsch](README.de.md)
 
@@ -80,6 +80,8 @@ Choose the module at the top of the window. It remembers your last settings.
 5. Check the SSTV frequency and period there too, both also apply to recording. Dates are published by [ARISS](https://www.ariss.org/upcoming-sstv-events.html).
 6. Pick a pass and click **Enable automatic recording**.
 
+For a desktop shortcut with the OrbitPostcard icon, open **Settings**, scroll to **Program** at the bottom and click **Create desktop shortcut**. A shortcut from an older version gets the new icon the same way.
+
 ## Frequencies
 
 | Mode | Frequency | As of |
@@ -106,6 +108,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | File | Purpose |
 |---|---|
 | `Start_OrbitPostcard.bat` | checks for Python, installs it if you agree, and starts the program |
+| `OrbitPostcard.ico` | the program icon, for the desktop shortcut and the window |
 | `OrbitPostcard.pyw` | starts the newest version in the folder |
 | `OrbitPostcard_v….pyw` | main program and local web server |
 | `pakete.py` | installs missing Python packages on first start |

@@ -1,4 +1,4 @@
-# OrbitPostcard
+# <img src="docs/icon.svg" width="48" alt=""> OrbitPostcard
 
 [English](README.md) | **Deutsch**
 
@@ -82,6 +82,8 @@ Das Modul wählst du oben im Fenster. Das Programm merkt sich deine letzten Eins
 
 Alles Weitere steht im Programm unter **Anleitung**.
 
+Für ein Symbol auf dem Desktop öffne **Einstellungen**, geh ganz nach unten zu **Programm** und klick auf **Symbol auf Desktop anlegen**. Ein Symbol aus einer älteren Version bekommt so auch das neue Bild.
+
 ## Frequenzen
 
 | Betriebsart | Frequenz | Stand |
@@ -108,6 +110,7 @@ ARISS ändert Frequenzen und Zeiten manchmal kurzfristig. Aktuell ist die [Statu
 | Datei | Aufgabe |
 |---|---|
 | `Start_OrbitPostcard.bat` | prüft, ob Python da ist, installiert es auf Wunsch und startet das Programm |
+| `OrbitPostcard.ico` | das Programmsymbol, für den Desktop und das Fenster |
 | `OrbitPostcard.pyw` | startet die neueste Version im Ordner |
 | `OrbitPostcard_v….pyw` | Hauptprogramm und lokaler Webserver |
 | `pakete.py` | installiert beim ersten Start fehlende Python-Pakete |

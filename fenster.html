@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OrbitPostcard</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OrbitPostcard</title><link rel="icon" href="/OrbitPostcard.ico">
 <style>
 :root{--bg:#0b1020;--flaeche:#141c36;--rand:#36446f;--text:#e8ecf6;--matt:#a9b4d0;--gelb:#ffd166;--rot:#ff5d5d;--gruen:#4cd4a0}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
@@ -116,7 +116,7 @@ dialog{background:var(--flaeche);color:var(--text);border:1px solid var(--rand);
    <div class="reihe" style="margin-top:6px"><button id="igein">Speichern</button><button id="igweg">Löschen</button><button id="igmehr">Was wird weitergegeben?</button></div><p id="igt" role="status" style="margin:6px 0 0"></p>
    <p class="matt">Gibt empfangene Pakete ins Netz APRS-IS weiter, dein Rufzeichen ist dabei öffentlich. Üblich ist der Zusatz -10. Ein und aus geht es bei «Schalter».</p></div>
   <div class="k"><h2>Ausprobieren</h2><div class="reihe"><button id="test">Testaufnahme 40 s</button><button id="demo">Bild-Vorführung</button></div><p class="matt"><b>Testaufnahme:</b> prüft 40 Sekunden lang Empfänger und Aufnahme. Ohne ISS gibt es nur Rauschen und kein Bild.</p><p class="matt"><b>Bild-Vorführung:</b> zeigt, wie ein Bild live entsteht. Es ist ein gezeichnetes Testbild, kein Bild der ISS. Der Ton dazu stammt von einem fremden Programm (PySSTV) und hat das gleiche Format wie bei der ISS: Robot 36.</p></div>
-  <div class="k"><h2>Programm</h2><div class="reihe"><button id="symbol">Symbol auf Desktop anlegen</button><button id="ofilm">Videoordner öffnen</button></div><p id="symt" role="status" style="margin:6px 0 0" hidden></p><p class="matt">Das Symbol auf dem Desktop startet dieses Programm mit einem Doppelklick. Einmal anlegen genügt.</p><p class="matt"><b>Video:</b> <span id="filmt"></span></p><p class="matt"><b>Version:</b> <span id="updt"></span> <span id="updz"></span></p></div>
+  <div class="k"><h2>Programm</h2><div class="reihe"><button id="symbol">Symbol auf Desktop anlegen</button><button id="ofilm">Videoordner öffnen</button></div><p id="symt" role="status" style="margin:6px 0 0" hidden></p><p class="matt">Das Symbol auf dem Desktop startet dieses Programm mit einem Doppelklick. Einmal anlegen genügt. Hast du noch ein altes Symbol, klick hier, dann bekommt es das neue Bild.</p><p class="matt"><b>Video:</b> <span id="filmt"></span></p><p class="matt"><b>Version:</b> <span id="updt"></span> <span id="updz"></span></p></div>
 </section>
 <section id="t4" hidden><div class="k hilfe">
  <h2>Vor dem Überflug</h2><ol>
@@ -166,6 +166,7 @@ dialog{background:var(--flaeche);color:var(--text);border:1px solid var(--rand);
  <dt>Nächster ISS-Überflug</dt><dd>Diese Zeile steht im Modul APRS. «Aufnehmen» schaltet die automatische Aufnahme für diesen Überflug ein.</dd>
  <dt>Empfang unterbrochen</dt><dd>Kommen beim Mithören 6 Sekunden lang keine Daten mehr oder fällt SDRconnect aus, wird der Punkt oben rechts rot. Das Programm startet SDRconnect wenn nötig neu und empfängt von selbst weiter. Willst du SDRconnect selbst schliessen, stoppe zuerst den Empfang. Ist der SDRplay ausgesteckt, steht das oben im Fenster. Steck ihn wieder ein, dann geht es von selbst weiter. Fragt SDRconnect nach einer IQ-Datei, schliesse dieses Fenster mit «Abbrechen».</dd>
  <dt>Aufnahme nach einem Absturz</dt><dd>Wird das Programm während einer Aufnahme beendet, dekodiert es den angefangenen Teil beim nächsten Start von selbst nach. Nach einem Unterbruch bleibt die Uhrzeit der Bilder richtig, die Lücke ist in der Tondatei still.</dd>
+ <dt>Symbol auf Desktop anlegen</dt><dd>Der Knopf steht ganz unten unter «Einstellungen» bei «Programm». Er legt das Startsymbol von OrbitPostcard auf den Desktop, ein altes Symbol bekommt dabei das neue Bild.</dd>
  <dt>Testaufnahme 40 s</dt><dd>Prüft den ganzen Ablauf. Ohne ISS gibt es kein Bild.</dd>
  <dt>Bild-Vorführung</dt><dd>Zeigt mit einem Testbild, wie die Live-Dekodierung aussieht.</dd>
  <dt>Programmfenster beim Überflug als Video aufnehmen</dt><dd>Filmt die Seite «Live» als Bildschirmvideo ohne Ton, zum Beispiel für YouTube. Das läuft unsichtbar im Hintergrund, du kannst das Fenster normal weiter benutzen. Den Ton speichert jede Aufnahme getrennt als WAV-Datei im Aufnahmeordner. Der Schalter dafür steht unter «Einstellungen» und bleibt eingeschaltet, auch nach einem Neustart. Die Videos siehst du auf der Seite «Videos». Sie liegen als WEBM-Datei im Videoordner und lassen sich kurz nach dem Ende vor- und zurückspulen.</dd>
