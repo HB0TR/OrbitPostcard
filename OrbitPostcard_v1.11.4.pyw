@@ -2074,7 +2074,8 @@ def stand():
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart", "alle")}
-    z["zeitplan"] = {"sstv": "sstv" in im_zeitplan(), "wetter": "wetter" in im_zeitplan(), "iss": iss_wahl()}
+    z["zeitplan"] = {"sstv": "sstv" in im_zeitplan(), "wetter": "wetter" in im_zeitplan(), "iss": iss_wahl(),
+                     "pause": bool(zuletzt.get("auto_pause"))}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     z["wetter"] = wetter_stand(z["wetter"])
     if not sstv:
@@ -2440,7 +2441,8 @@ def befehl(name, d):
         zuletzt_merken(zeitplan=",".join(k for k in neu if neu[k]))
         if d.get("iss") in ("sstv", "alle"):
             zuletzt_merken(alle_wahl=d["iss"])
-        if an:
+        if an or zuletzt.get("auto_pause"):        # sind beide Filter aus, pausiert die automatische Aufnahme nur
+            zuletzt_merken(auto_pause=not im_zeitplan())
             zeitplan_anwenden()
     elif name == "auto":                           # der grosse Knopf: ISS und Wettersatelliten zusammen
         if d.get("an"):
@@ -2448,6 +2450,7 @@ def befehl(name, d):
                 raise kern.Abbruch("Bitte zuerst SSTV oder WetterSAT einschalten.")
             zeitplan_anwenden()
         else:
+            zuletzt_merken(auto_pause=False)
             wetter_alle(False)
             befehl("ausschalten", {})
     elif name == "ausschalten" and Z["phase"] != "wartet":       # die Aufnahme, der Empfang läuft weiter
@@ -2880,7 +2883,7 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan", "auto_pause") if k in alt})
         if "zeitplan" not in alt and auto_an():    # bis 1.11.2 gab es dafür zwei Schalter
             zuletzt["zeitplan"] = ",".join(k for k, v in (("sstv", "alle"), ("wetter", "wetter_alle")) if zuletzt.get(v))
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
