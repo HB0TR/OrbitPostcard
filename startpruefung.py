@@ -84,6 +84,8 @@ def sdrconnect(l):
 
 def empfaenger(l):
     n = "SDRplay"
+    if l["ausgesteckt"]:
+        return punkt("empfaenger", "fehler", n, "Der SDRplay ist ausgesteckt. Steck ihn wieder ein, dann geht es von selbst weiter.")
     if l["empfaengt"] and not l["getrennt"]:
         return punkt("empfaenger", "gut", n, "Der Empfang läuft.")
     if l["sdr"] != "bereit" and not l["getrennt"]:

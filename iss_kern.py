@@ -29,6 +29,7 @@ import websockets
 from skyfield.api import EarthSatellite, load, wgs84
 
 import gelaende
+from stecker import TEXT as AUSGESTECKT, stecker
 
 # ---------------------------------------------------------------- Einstellungen
 LOCATOR = "JO62QM"                              # Standort, solange kein anderer gespeichert ist
@@ -432,6 +433,8 @@ class SDR:
 
     async def einschalten(self):
         """Schaltet den Empfänger ein. Ohne SDRplay nur wenige Male, siehe Wecken."""
+        if stecker.weg:
+            raise Abbruch(AUSGESTECKT)
         frei = str(await self.lesen("can_control")).lower()
         geraete, aktiv = wecken.geraete, None
         if frei != "true":
@@ -827,6 +830,10 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
 
     try:
         while weiter():
+            if stecker.weg:                        # es geht weiter, sobald er wieder steckt
+                melden("status", AUSGESTECKT)
+                await asyncio.sleep(0.3)
+                continue
             sdr, iq_start, lief = None, None, False
             try:
                 async with websockets.connect(ADRESSE, max_size=None, open_timeout=5) as ws:
@@ -885,7 +892,7 @@ async def aufnehmen(ende, bahn, name, melden, stopp, ton_hook=None, frequenz=FRE
                             await rauschsperre.pause(sdr, 0.5, ton_hook is None)      # nie bei SSTV
                     finally:
                         if iq_start:
-                            iq_zeit += time.monotonic() - iq_start
+                            iq_zeit += seit - iq_start        # bis zu den letzten Daten, sonst stimmt die gemessene Rate nicht
                         if not empf.done():
                             try:
                                 await rauschsperre.schluss(sdr)

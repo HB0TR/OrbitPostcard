@@ -10,7 +10,7 @@ from collections import deque
 MAX_BYTES = 5_000_000                              # danach beginnt eine neue Datei, die bisherige bleibt als Kopie
 ZEIT = re.compile(r"(\d\d\.\d\d\. \d\d:\d\d:\d\d) ?(.*)", re.S)
 FEHLER = re.compile(r"Error\b|Exception|Traceback|Fehler|FEHLER|ACHTUNG|Abbruch\(|Getrennt\(|Timeout|^Warnung: |fehlgeschlagen|ausgefallen|"
-                    r"unterbrochen|antworte[nt]* nicht|konnten? nicht|nicht gefunden|findet keinen SDRplay|lässt keine Steuerung")
+                    r"unterbrochen|antworte[nt]* nicht|konnten? nicht|nicht gefunden|findet keinen SDRplay|ausgesteckt|lässt keine Steuerung")
 SDR = re.compile(r"SDRconnect|Geräte: |WebSocket|Empfänger|tasklist|winget|Doppelte|^Prüfung: |Verstärkung|Übersteuert")
 AUFNAHME = re.compile(r"Aufnahme|aufnahme|Überflug|dekodier|Dekodier|Rohsignal|^ERGEBNIS|Begleitdatei|Mitfilmen|Film|AUFNAHME|Bilder? gefunden")
 

@@ -53,7 +53,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.10.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.10.1"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -443,7 +443,7 @@ def sdr_pruefen(wecken=False):
                 melden("empfaenger", e)
             geraete, aktiv = e.pop("valid_devices", None), e.pop("active_device", None)
             kern.wecken.notieren(geraete, aktiv, steuerung)
-            if not steuerung and wecken and kern.wecken.darf(geraete):
+            if not steuerung and wecken and not kern.stecker.weg and kern.wecken.darf(geraete):
                 if name := kern.wecken.waehlen(geraete, aktiv):
                     print("Wähle den Empfänger")
                     frage("selected_device_name", "", name)
@@ -904,12 +904,12 @@ abriss = 0.0                                       # seit wann die Verbindung fe
 beendet_wegen = None                               # für diesen Abriss wurde SDRconnect schon beendet
 
 
-def sdr_haengt():
-    """Beendet ein SDRconnect, das beim Schliessen hängen bleibt: erst normal, nach 5 Sekunden hart."""
+def sdr_haengt(grund="SDRconnect antwortet nicht mehr, beende es"):
+    """Beendet SDRconnect, auch wenn es hängt oder auf eine Datei wartet: erst normal, nach 5 Sekunden hart."""
     global letzter_start
     for hart in ([], ["/F"]):
         for p in sdr_prozesse() or []:
-            print("SDRconnect antwortet nicht mehr, beende es", *hart)
+            print(grund, *hart)
             subprocess.run(["taskkill", *hart, "/PID", str(p)], capture_output=True, creationflags=STILL, timeout=15)
         ende = time.monotonic() + 5
         while sdr_prozesse() and time.monotonic() < ende:
@@ -922,6 +922,8 @@ def sdr_retten():
     Nimmt es nach kurzer Zeit wieder Verbindungen an, passiert nichts."""
     global letzter_start, beendet_wegen
     with rettung:
+        if kern.stecker.weg:                       # ein Neustart hilft nicht, das macht der stecker_waechter nach dem Einstecken
+            return
         try:
             pids, gestartet = sdr_prozesse(), time.monotonic() - letzter_start
             if pids == [] and gestartet > 10:
@@ -936,6 +938,31 @@ def sdr_retten():
             print("SDRconnect neu starten:", repr(e))
 
 
+def stecker_waechter():
+    """Merkt, wenn der SDRplay aus- oder eingesteckt wird. SDRconnect findet ihn erst nach einem Neustart wieder."""
+    from stecker import usb_da
+    while True:
+        time.sleep(1)
+        try:
+            was = kern.stecker.schritt(usb_da())
+            if was == "aus":
+                print("SDRplay ausgesteckt")
+                setze(warnung=kern.AUSGESTECKT)
+            elif was == "ein":
+                print("SDRplay eingesteckt")
+                with rettung:
+                    if sdr_laeuft():
+                        sdr_haengt("SDRconnect sucht den SDRplay erst nach einem Neustart, beende es")
+                        sdr_starten()
+                kern.stecker.weg = False
+                if Z["warnung"] == kern.AUSGESTECKT:
+                    setze(warnung=None)
+                weck.set()
+        except Exception as e:
+            print("USB:", repr(e))
+            kern.stecker.weg = kern.stecker.weg and not kern.stecker.da
+
+
 def melden(art, wert):
     global abriss
     if art == "status":
@@ -947,7 +974,7 @@ def melden(art, wert):
             abriss = 0.0
     elif art == "getrennt":
         abriss = abriss or time.monotonic()
-        setze(getrennt=True, live=None, warnung="Keine Verbindung zu SDRconnect. Das Programm startet es wenn nötig neu "
+        setze(getrennt=True, live=None, warnung=kern.AUSGESTECKT if kern.stecker.weg else "Keine Verbindung zu SDRconnect. Das Programm startet es wenn nötig neu "
                                                 "und " + ("empfängt" if Z["phase"] == "empfang" else "nimmt") + " dann weiter" + ("." if Z["phase"] == "empfang" else " auf."))
         if not rettung.locked():
             threading.Thread(target=sdr_retten, daemon=True).start()
@@ -1205,6 +1232,13 @@ def weiter_hoeren(los, halt):
                 if repr(e) != gemeldet:            # im Protokoll nur einmal
                     gemeldet = repr(e)
                     print("Empfang unterbrochen:", gemeldet)
+                if kern.stecker.weg:               # nichts versuchen, bis er wieder steckt
+                    setze(getrennt=True, live=None, warnung=kern.AUSGESTECKT, status="Empfang unterbrochen, der SDRplay ist ausgesteckt")
+                    while kern.stecker.weg:
+                        if halt.wait(0.5):
+                            return
+                    setze(warnung=None, status="SDRconnect startet neu")
+                    continue
                 melden("getrennt", None)
                 if isinstance(e, kern.Abbruch) and not isinstance(e, kern.Getrennt):
                     setze(warnung=str(e))          # zum Beispiel: der Empfänger ist ausgesteckt
@@ -1665,7 +1699,7 @@ def pruefliste():
         "version": VERSION, "update": z["update"], "frei": ungebunden(), "windows": WIN,
         "sdr": z["sdr"], "getrennt": laeuft and z["getrennt"],
         "empfaengt": laeuft and bool((z["live"] or {}).get("signal") is not None or (z["adsb"] or {}).get("rate")),
-        "geraete": (kern.wecken.notiz or [None])[0],
+        "geraete": (kern.wecken.notiz or [None])[0], "ausgesteckt": kern.stecker.weg,
         "antenne": z["empfaenger"].get("antenne"), "antennen": z["empfaenger"].get("antennen") or [],
         "standort": kern.STANDORT_DATEI.exists(), "genau": kern.GENAU, "berge": bool(kern.HORIZONT),
         "bahn_tage": bahn_tage, "bahn_fehlt": z["bahndaten"].startswith("fehlen"),
@@ -2519,6 +2553,7 @@ def main():
     film_fenster.schliessen(FILM_PROFIL)           # falls das Programm beim letzten Mal abgebrochen ist
     threading.Thread(target=anfang, daemon=True).start()
     threading.Thread(target=plan_waechter, daemon=True).start()
+    threading.Thread(target=stecker_waechter, daemon=True).start()
     threading.Thread(target=schluss_waechter, daemon=True).start()
     threading.Thread(target=film_waechter, daemon=True).start()
     threading.Thread(target=update_waechter, daemon=True).start()
