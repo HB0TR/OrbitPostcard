@@ -19,7 +19,7 @@
 
 [![Video “Post von der ISS” on YouTube](docs/film.jpg)](https://youtu.be/Tw0ZSYqv0zc)
 
-> **Status:** 1.11.0. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect. The Weather module is new: so far it has only been checked with a simulated SDRconnect and a signal rebuilt from real Meteor-M2-4 data frames, decoded with SatDump 1.2.2 under Linux. It has not received a satellite itself yet.
+> **Status:** 1.11.1. Since 1.0.0 it has received pictures directly from the ISS (1 January 2027, 437.550 MHz, Robot 36). An older version is available as [0.12.0](https://github.com/HB0TR/OrbitPostcard/tree/5c373e096026cc961e90aa072797023b45330ae9). Reception through SDRconnect has been checked on real hardware (RSP2, SDRconnect 1.0.12, Windows), APRS with real stations on 144.800 MHz, and ADS-B with real aircraft. SSTV has been checked with a real ISS pass, recorded with the test version 0.17.4: two complete pictures, no gaps in the recording. The “Start check” and “Log” pages have been checked on the RSP2 under Windows, and so has unplugging and plugging in the SDRplay while listening. In the middle of a recording this has so far only been checked with a simulated SDRconnect. The Weather module is new: so far it has only been checked with a simulated SDRconnect and a signal rebuilt from real Meteor-M2-4 data frames, decoded with SatDump 1.2.2 under Linux. It has not received a satellite itself yet.
 
 ## Modules
 
@@ -28,7 +28,7 @@ Choose the module at the top of the window. It remembers your last settings.
 - **SSTV:** images from the ISS, with countdown, sky map and automatic recording
 - **APRS:** packet radio from the ISS (437.825 MHz) and from ground stations (144.800 MHz), switchable, with a map and an iGate
 - **ADS-B:** aircraft on 1090 MHz, with map, list, CSV and waterfall. Click an aircraft to look up type, registration and usual route. If you want, the program shares what it receives with the open network adsb.lol.
-- **Weather** (new, experimental): images from the weather satellites Meteor-M2-3 and M2-4 on 137.9 MHz, with pass list and recording at a click. The separate free program [SatDump](https://github.com/SatDump/SatDump) decodes them. An ISS recording always has priority.
+- **WeatherSAT** (new, experimental): images from the weather satellites Meteor-M2-3 and M2-4 on 137.9 MHz, with pass list, signal meter, waterfall, gain control and recording at a click. The separate free program [SatDump](https://github.com/SatDump/SatDump) decodes them. An ISS recording always has priority.
 
 ![ADS-B module with simulated aircraft](docs/adsb-en.png)
 
@@ -127,7 +127,7 @@ ARISS sometimes changes these at short notice, see the [status page](https://www
 | `aprs_werte.py` | weather data and telemetry from APRS packets |
 | `modul_adsb.py` | ADS-B module: reception, gain control, aircraft list |
 | `adsb_dekoder.py` | ADS-B decoder (Mode S, 1090 MHz) |
-| `modul_wetter.py` | Weather module: orbits of the Meteor satellites, calls SatDump |
+| `modul_wetter.py` | WeatherSAT module: orbits of the Meteor satellites, calls SatDump |
 | `adsblol.py` | sends aircraft messages to adsb.lol, if enabled |
 | `igate.py` | forwards APRS packets to APRS-IS, if enabled |
 | `flugdaten.py` | aircraft details from the internet |

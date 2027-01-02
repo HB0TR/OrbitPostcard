@@ -55,7 +55,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.11.0"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.11.1"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -217,8 +217,8 @@ def flug_finden(auf_ms):
     return n
 
 
-def bahnpunkte(flug):
-    sat, (auf, hoch, ab) = kern.satellit(), flug
+def bahnpunkte(flug, sat=None):
+    sat, (auf, hoch, ab) = sat or kern.satellit(), flug
     punkte, t = [], auf
     while t <= ab + dt.timedelta(seconds=1):
         el, az, _ = kern.position(sat, t)
@@ -903,6 +903,7 @@ def sstv_hz():
 # ------------------------------------------------------------------ Wettersatelliten
 # Die Aufnahme läuft als «empfang»: Die ISS-Aufnahme beendet sie darum von selbst, wie jeden anderen Empfang.
 wetter_fluege, wetter_sicht, wetter_zeit = [], {}, 0.0
+wetter_sats, wetter_lage, wetter_lage_zeit = {}, {}, 0.0
 wetter_plan = None                                 # (Nummer, Name, auf, hoch, ab) des gewählten Überflugs
 wetter_vorher = None                               # was vor der Aufnahme lief: Frequenz in MHz oder "adsb"
 satdump_da = (None, -1e9)
@@ -911,6 +912,11 @@ satdump_da = (None, -1e9)
 def wetter_setzen(**k):
     with sperre:
         Z["wetter"] = {**Z["wetter"], **k}
+
+
+def wetter_hz():
+    """Die gewählte Frequenz, sie gilt beim Mithören und bei der Aufnahme."""
+    return modul_wetter.FREQUENZEN.get(zuletzt.get("wetter_mhz"), modul_wetter.FREQUENZ_HZ)
 
 
 def wetter_aktiv():
@@ -925,13 +931,13 @@ def satdump():
 
 
 def wetter_rechnen():
-    global wetter_fluege, wetter_sicht, wetter_zeit
+    global wetter_fluege, wetter_sicht, wetter_zeit, wetter_sats
     wetter_zeit = time.time()
     sats = modul_wetter.satelliten()
     neu = modul_wetter.ueberfluege(48, sats=sats)
     frei = {ms(f[2]): kern.sicht(sats[f[0]], f[2], f[4]) for f in neu}
     with sperre:
-        wetter_fluege, wetter_sicht = neu, frei
+        wetter_fluege, wetter_sicht, wetter_sats = neu, frei, sats
 
 
 def wetter_finden(nr, auf_ms):
@@ -1029,7 +1035,7 @@ def wetter_faden(flug):
         with sperre:
             verlauf.clear()
             wf_zeilen.clear()
-        f = modul_wetter.FREQUENZ_HZ
+        f = wetter_hz()
         setze(live=None, warnung=None, aprs=None, livebild=None, frequenz=f / 1e6)
         verstaerkung_anwenden(f / 1e6)
         sat = modul_wetter.satelliten()[nr]
@@ -1067,7 +1073,7 @@ def wetter_faden(flug):
         weck.set()
     if wetter_vorher is not None and not gestoppt:
         try:
-            starten("empfang", wetter_vorher)
+            starten("empfang", wetter_hz() / 1e6 if zuletzt.get("modul") == "wetter" else wetter_vorher)
         except kern.Abbruch as e:
             print("Nach dem Wettersatelliten:", e)
     if iq:
@@ -1118,12 +1124,27 @@ def wetter_liste():
     return aus
 
 
+def wetter_lagen():
+    """Höhe, Geschwindigkeit und Entfernung beider Satelliten, höchstens einmal pro Sekunde gerechnet."""
+    global wetter_lage, wetter_lage_zeit
+    if time.monotonic() - wetter_lage_zeit > 1:
+        wetter_lage_zeit = time.monotonic()
+        try:
+            t = kern.jetzt()
+            wetter_lage = {nr: dict(zip(("hoehe", "kmh", "fern"), map(round, kern.lage(sat, t)))) for nr, sat in wetter_sats.items()}
+        except Exception as e:
+            if wetter_lage:
+                print("Lage der Wettersatelliten:", repr(e))
+            wetter_lage = {}
+    return wetter_lage
+
+
 def wetter_stand(w):
     with sperre:
         liste = [{"nr": f[0], "name": f[1], "auf": ms(f[2]), "hoch": ms(f[3][0]), "max": round(float(f[3][1])),
                   "richtung": kern.richtung(f[3][2]), "ab": ms(f[4]), "frei": (wetter_sicht.get(ms(f[2])) or [None])[0]}
                  for f in wetter_fluege if f[4] > kern.jetzt()]
-    return {**w, "fluege": liste, "satdump": bool(satdump()), "mhz": modul_wetter.FREQUENZ_HZ / 1e6}
+    return {**w, "fluege": liste, "lage": wetter_lagen(), "satdump": bool(satdump()), "mhz": wetter_hz() / 1e6}
 
 
 # ------------------------------------------------------------------ Aufnahme
@@ -2253,14 +2274,18 @@ def befehl(name, d):
             raise kern.Abbruch("Bitte eine Frequenz zwischen 1 und 2000 MHz eingeben.")
         if Z["phase"] == "empfang" and abs(Z["frequenz"] - mhz) < 1e-4:
             return                                 # läuft schon, nichts neu starten
-        starten("empfang", mhz)
+        try:
+            starten("empfang", mhz)
+        except kern.Abbruch:
+            if not Z["wetter"]["laeuft"]:          # die Wetteraufnahme begann im selben Moment: kein Grund zur Meldung
+                raise
     elif name == "senden":
         adsblol.schalten(bool(d.get("an")), bool(d.get("ja")))
     elif name == "igate":
         igate.vergessen() if d.get("vergessen") else igate.einstellen(bool(d.get("an")), d.get("ruf"), d.get("passcode"))
     elif name == "zuletzt":
         erlaubt = {"modul": ("sstv", "aprs", "adsb", "wetter"), "sicht": ("nah", "alle"), "aprs": ("iss", "144"),
-                   "filterart": ("", "wetter", "telemetrie", "direkt")}
+                   "filterart": ("", "wetter", "telemetrie", "direkt"), "wetter_mhz": tuple(modul_wetter.FREQUENZEN)}
         if "tf" in d:
             mhz = mhz_lesen(d["tf"] or kern.FREQUENZ_HZ / 1e6)
             if not mhz:
@@ -2567,7 +2592,12 @@ class Seite(BaseHTTPRequestHandler):
             elif u.path == "/api/leitung":
                 self.leitung()
             elif u.path == "/api/bahn":
-                self.antwort(bahnpunkte(flug_finden(int(parse_qs(u.query)["auf"][0]))))
+                q = parse_qs(u.query)
+                if "nr" in q:                      # Wettersatellit
+                    f = wetter_finden(q["nr"][0], int(q["auf"][0]))
+                    self.antwort(bahnpunkte(f[2:], wetter_sats[f[0]]))
+                else:
+                    self.antwort(bahnpunkte(flug_finden(int(q["auf"][0]))))
             elif u.path == "/api/horizont":
                 self.antwort(kern.HORIZONT or {"grad": None})
             elif u.path == "/api/flugzeug":
@@ -2760,7 +2790,7 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz") if k in alt})
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
               update_auto=bool(zuletzt.get("update_auto", True)),
               sdr_dauer=min(90, max(3, int(zuletzt.get("sdr_dauer", 25)))))

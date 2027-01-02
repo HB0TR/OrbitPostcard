@@ -372,7 +372,9 @@ class SDR:
         z = z[:len(z) // n * n].reshape(-1, n) * np.hanning(n).astype(np.float32)
         p = np.fft.fftshift((np.abs(np.fft.fft(z, axis=1)) ** 2).mean(axis=0))
         f = np.fft.fftshift(np.fft.fftfreq(n, 1 / ABTASTRATE)) + self.mitte - self.spek_mitte
-        zeile = p[np.abs(f) <= WASSERFALL_HZ]
+        zeile = p[np.abs(f) <= (WASSERFALL_WETTER_HZ if 136.5e6 < self.spek_mitte < 138.5e6 else WASSERFALL_HZ)]
+        if len(zeile) > 2000:                      # breites Signal der Wettersatelliten, auf 400 Punkte zusammenfassen
+            zeile = zeile[:len(zeile) // 400 * 400].reshape(400, -1).mean(axis=1).repeat(4)
         zeile = 10 * np.log10(zeile[:len(zeile) // 4 * 4].reshape(-1, 4).mean(axis=1) + 1e-9)
         wasserfall(np.clip((zeile - np.median(zeile)) * 12 + 40, 0, 255).astype(np.uint8).tobytes().hex())
 
@@ -553,6 +555,7 @@ def wach_halten(an):
 verstaerkung_auto = True      # gilt beim Mithören; eine Aufnahme ist immer vor Übersteuerung geschützt
 wunsch = {"lna_state": "0"}   # gemerkte Einstellungen; lna_state 0 = höchste Empfindlichkeit
 WASSERFALL_HZ = 15_000        # gezeigt werden so viele Hz links und rechts der Sendefrequenz
+WASSERFALL_WETTER_HZ = 75_000                   # LRPT ist rund 110 kHz breit
 wasserfall = lambda zeile: None        # wird vom Hauptprogramm gesetzt
 auftraege = deque()          # (Eigenschaft, Wert), vom Fenster: Antenne und Verstärkung
 

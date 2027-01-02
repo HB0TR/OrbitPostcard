@@ -17,6 +17,7 @@ import iss_kern as kern
 
 FREQUENZ_HZ = 137_900_000
 ERSATZ_HZ = 137_100_000                         # Ausweichfrequenz der beiden Satelliten
+FREQUENZEN = {"137.9": FREQUENZ_HZ, "137.1": ERSATZ_HZ}
 SATELLITEN = {"57166": "METEOR-M2-3", "59051": "METEOR-M2-4"}
 BAHN_DATEI = kern.ORDNER / "wetter_bahndaten.txt"
 ALTER_MAX = 2 * 86400                           # danach werden neue Bahndaten geholt

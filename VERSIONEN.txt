@@ -3,6 +3,12 @@ OrbitPostcard - Versionen
 Die Nummer steht oben im Fenster und im Dateinamen.
 Gestartet wird immer mit Start_OrbitPostcard.bat oder OrbitPostcard.pyw, das nimmt die neueste Version.
 
+1.11.1   02.01.2027
+  - Das Modul heisst jetzt "WetterSAT" und steht gleich neben SSTV. Aufbau wie bei SSTV: links der Himmel mit der Bahn
+    des Satelliten, in der Mitte die Ueberfluege, rechts der Empfang, unten rechts das Bild. Ein Klick oeffnet es gross
+  - Frequenz (137,900 oder 137,100 MHz), Pegel, Wasserfall mit 150 kHz Breite, Verstaerkung mit Automatik und
+    Antennenwahl, auch zum Mithoeren vor dem Ueberflug
+
 1.11.0   02.01.2027
   - Neues Modul "Wetter": nimmt die Wettersatelliten Meteor-M2-3 und M2-4 auf 137,9 MHz auf. Ueberfluege beider Satelliten,
     Aufnahme mit einem Klick, danach Bilder in Farbe und je Kanal. Das Dekodieren macht das kostenlose Programm SatDump,
