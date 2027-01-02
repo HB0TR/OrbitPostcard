@@ -55,7 +55,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_verbinden
 
 PORT = 8437
-VERSION = "1.11.4"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
+VERSION = "1.11.5"            # steht auch im Dateinamen, Änderungen siehe VERSIONEN.txt
 FILME = ORDNER / "Filme"
 SPERRE_DATEI = ORDNER / "rauschsperre.json"
 ZULETZT = ORDNER / "zuletzt.json"           # Stand beim letzten Schliessen, was nicht schon anderswo gemerkt wird
@@ -945,8 +945,8 @@ def wetter_reihe():
 
 
 def im_zeitplan():
-    """Die Filterknöpfe über dem Zeitplan. Die automatische Aufnahme nimmt genau, was die Liste zeigt."""
-    return set(str(zuletzt.get("zeitplan", "sstv,wetter")).split(",")) & {"sstv", "wetter"}
+    """Die Filterknöpfe über dem Zeitplan, mindestens einer ist ein. Die automatische Aufnahme nimmt genau, was die Liste zeigt."""
+    return set(str(zuletzt.get("zeitplan", "")).split(",")) & {"sstv", "wetter"} or {"sstv", "wetter"}
 
 
 def zeitplan_anwenden():
@@ -2074,8 +2074,7 @@ def stand():
     z["verstaerkung"] = {**verstaerkung, "adsb": {"auto": modul_adsb.auto, "stufe": int(modul_adsb.wunsch["lna_state"])}}
     z["senden"], z["igate"] = adsblol.stand(), igate.stand()
     z["zuletzt"] = {k: zuletzt.get(k) for k in ("modul", "sicht", "tf", "aprs", "update_ms", "filter", "filterart", "alle")}
-    z["zeitplan"] = {"sstv": "sstv" in im_zeitplan(), "wetter": "wetter" in im_zeitplan(), "iss": iss_wahl(),
-                     "pause": bool(zuletzt.get("auto_pause"))}
+    z["zeitplan"] = {"sstv": "sstv" in im_zeitplan(), "wetter": "wetter" in im_zeitplan(), "iss": iss_wahl()}
     z["iss"], z["strom"] = iss_jetzt(), strom()
     z["wetter"] = wetter_stand(z["wetter"])
     if not sstv:
@@ -2438,19 +2437,16 @@ def befehl(name, d):
     elif name == "zeitplan":                       # Filterknöpfe SSTV und WetterSAT, dazu die Art der ISS-Überflüge
         an = auto_an() or bool(plan) or Z["phase"] == "wartet" or bool(wetter_plan)
         neu = {k: bool(d[k]) if k in d else k in im_zeitplan() for k in ("sstv", "wetter")}
-        zuletzt_merken(zeitplan=",".join(k for k in neu if neu[k]))
+        if any(neu.values()):                      # der letzte aktive Filter bleibt ein
+            zuletzt_merken(zeitplan=",".join(k for k in neu if neu[k]))
         if d.get("iss") in ("sstv", "alle"):
             zuletzt_merken(alle_wahl=d["iss"])
-        if an or zuletzt.get("auto_pause"):        # sind beide Filter aus, pausiert die automatische Aufnahme nur
-            zuletzt_merken(auto_pause=not im_zeitplan())
+        if an:
             zeitplan_anwenden()
     elif name == "auto":                           # der grosse Knopf: ISS und Wettersatelliten zusammen
         if d.get("an"):
-            if not im_zeitplan():
-                raise kern.Abbruch("Bitte zuerst SSTV oder WetterSAT einschalten.")
             zeitplan_anwenden()
         else:
-            zuletzt_merken(auto_pause=False)
             wetter_alle(False)
             befehl("ausschalten", {})
     elif name == "ausschalten" and Z["phase"] != "wartet":       # die Aufnahme, der Empfang läuft weiter
@@ -2883,7 +2879,9 @@ def main():
     alt = None
     try:
         alt = json.loads(ZULETZT.read_text(encoding="utf-8"))
-        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan", "auto_pause") if k in alt})
+        zuletzt.update({k: alt[k] for k in ("modul", "sicht", "tf", "aprs", "piep", "aufnahme", "filmen", "filmwahl", "verstaerkung", "update_ms", "update_auto", "sdr_dauer", "filter", "filterart", "alle", "wetter", "wetter_mhz", "wetter_alle", "alle_wahl", "zeitplan") if k in alt})
+        if alt.get("auto_pause"):                  # 1.11.4: beide Filter aus, die automatische Aufnahme machte nur Pause
+            zuletzt.update(zeitplan="sstv,wetter", alle=iss_wahl(), wetter_alle=bool(satdump()))
         if "zeitplan" not in alt and auto_an():    # bis 1.11.2 gab es dafür zwei Schalter
             zuletzt["zeitplan"] = ",".join(k for k, v in (("sstv", "alle"), ("wetter", "wetter_alle")) if zuletzt.get(v))
         setze(piep=bool(zuletzt.get("piep", True)), filmen=bool(zuletzt.get("filmen")),
